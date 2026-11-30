@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.149.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -130,7 +130,7 @@ function pAlertSheetInner() {
   if (!list.length) return chips + '<p class="empty">要対応はありません。</p>';
   return chips + '<div class="palist">' + list.map(function (a) {
     return '<div class="paitem' + (a.level === 'danger' ? ' hot' : '') + '">' +
-      '<div class="pai-top">' + pill(a.label, a.level) + '<span class="pai-cust">' + esc(custName(a.customerId)) + '</span></div>' +
+      '<div class="pai-top">' + pill(a.label, a.level) + '<span class="pai-cust">' + esc(custName(a.customerId)) + '</span>' + alertWhoHtml(a) + '</div>' +
       '<b>' + esc(a.title) + '</b>' + (a.detail ? '<span class="pai-detail">' + esc(a.detail) + '</span>' : '') +
       '<div class="pai-btns"><button type="button" class="btn small" data-act="pAlertOpen" data-id="' + esc(a.key) + '">開く</button>' +
       '<button type="button" class="btn small" data-act="resolveAlert" data-key="' + esc(a.key) + '">対応済みにする</button></div></div>';

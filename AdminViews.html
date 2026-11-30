@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.149.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -21,6 +21,22 @@ var NAV_MORE = ['notices', 'makers', 'settings'];
  * v0.147.0：「Office 付き（3か月お試し後に永続版へ）」の機器に付ける印。切り替えの期限が近い・過ぎたら色を変える。
  *   切り替えが済んだ（自動で作ったライセンスを「不使用」にした）ら出さない
  */
+/**
+ * v0.149.0：要対応の、どの機器（利用者）のことか。機器・修理・対応のアラートで、その機器の利用者とコンピューター名を出す。
+ *   利用者が入っていない機器は「利用者なし」と出す（収集ツールで入った PC は、利用者が空のことが多い）
+ */
+function alertDeviceOf(a) {
+  if (!a || !S.D) return null;
+  if (a.targetType === 'device') return IDX.dev[a.targetId] || null;
+  var rec = a.targetType === 'repair' || a.targetType === 'activity' ? findRecord(a.targetType, a.targetId) : null;
+  return rec && rec['機器ID'] ? IDX.dev[rec['機器ID']] || null : null;
+}
+function alertWhoHtml(a) {
+  var d = alertDeviceOf(a);
+  if (!d) return '';
+  var comp = (IDX.diag[d['機器ID']] || {})['コンピューター名'] || '';
+  return '<span class="awho" title="この機器の利用者">👤 ' + (d['利用者'] ? esc(d['利用者']) : '<span class="sub">利用者なし</span>') + (comp ? '<span class="sub">（' + esc(comp) + '）</span>' : '') + '</span>';
+}
 function officeTrialLicenseOf(d) { return (IDX.officeLic && IDX.officeLic[d['機器ID']]) || null; }
 /** 期限の日付から、印の色（間がある：なし・近い：soon・過ぎた：late）と「〜2/28」 */
 function officeDueParts(due) {
@@ -439,7 +455,7 @@ function alertsHtml(customerId) {
   var cols = [
     { label: '種類', cls: 'nowrap', html: function (a) { return pill(a.label, a.resolved ? '' : a.level); } },
     { label: '内容', cls: 'title', html: function (a) {
-      return (customerId ? '' : '<span class="acust">' + esc(custName(a.customerId)) + '</span>') + esc(a.title) + '<span class="minor">' + esc(a.detail) + (a.resolved ? '　対応済み（' + esc(a.resolvedBy) + ' ' + esc(String(a.resolvedAt).slice(0, 10)) + '）' : '') + '</span>';
+      return (customerId ? '' : '<span class="acust">' + esc(custName(a.customerId)) + '</span>') + alertWhoHtml(a) + esc(a.title) + '<span class="minor">' + esc(a.detail) + (a.resolved ? '　対応済み（' + esc(a.resolvedBy) + ' ' + esc(String(a.resolvedAt).slice(0, 10)) + '）' : '') + '</span>';
     } },
     { label: '', cls: 'nowrap', html: function (a) {
       return a.resolved ? '<button type="button" class="btn small" data-act="unresolveAlert" data-key="' + esc(a.key) + '">戻す</button>'
