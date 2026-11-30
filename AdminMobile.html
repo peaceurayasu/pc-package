@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.145.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -1011,8 +1011,9 @@ VIEWS.customer = function () {
       '</dl></div></section>' + alertsHtml(id);
       if (!isPhone()) return info;
       var nAlert = S.alerts.filter(function (a) { return a.customerId === id && !a.resolved; }).length;
-      return '<button type="button" class="btn cinfo-toggle" data-act="cinfoToggle" aria-expanded="' + !!S.cinfoOpen + '"><span class="grow">会社の情報' + (nAlert ? '・<b class="warn-t">要対応 ' + nAlert + '件</b>' : '') + '</span>' + (S.cinfoOpen ? '閉じる ▴' : '開く ▾') + '</button>' +
-        (S.cinfoOpen ? info : '');
+      // v0.145.0：何が入っているか分かる名前にし、開いた中にも「編集」を置く
+      return '<button type="button" class="btn cinfo-toggle" data-act="cinfoToggle" aria-expanded="' + !!S.cinfoOpen + '"><span class="grow">🏢 会社の情報（住所・電話・担当者）' + (nAlert ? '・<b class="warn-t">要対応 ' + nAlert + '件</b>' : '') + '</span>' + (S.cinfoOpen ? '閉じる ▴' : '見る ▾') + '</button>' +
+        (S.cinfoOpen ? info.replace('</dl></div></section>', '</dl><div class="row" style="margin-top:10px"><button type="button" class="btn small" data-act="editRecord:customer" data-id="' + esc(id) + '">✏️ 会社の情報を編集</button></div></div></section>') : '');
     })() +
     custTabsHtml(tabs) +
     '<section class="panel">' + body + '</section>';
@@ -1030,7 +1031,7 @@ function recentLineHtml(id, acts, reps, mnts) {
   if (S.have.act) {
     var last = acts.filter(function (a) { return !a._pending; }).slice().sort(function (a, b) { return cmp(b['受付日'] + b['対応ID'], a['受付日'] + a['対応ID']); })[0];
     parts.push(last
-      ? '<button type="button" class="rl-item" data-act="editRecord:activity" data-id="' + esc(last['対応ID']) + '"><b>最後の対応</b>' + esc(md(last['受付日'])) + (last['対応種別'] ? ' ' + esc(last['対応種別']) : '') +
+      ? '<button type="button" class="rl-item" data-act="editRecord:activity" data-id="' + esc(last['対応ID']) + '"><b>最後の対応</b><span class="rl-meta">' + esc(md(last['受付日'])) + (last['対応種別'] ? ' ' + esc(last['対応種別']) : '') + '</span>' +
         '<span class="rl-text">' + esc(String(last['内容'] || '').split('\n')[0]) + '</span></button>'
       : '<span class="rl-item"><b>最後の対応</b>なし</span>');
   }
