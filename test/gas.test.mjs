@@ -384,7 +384,7 @@ test('新しい番号：覚えた番号の次を使い、手で足した大き�
 test('韓国語の翻訳：ハングルの行だけを訳し、長い文の欄は原文を下に残す。訳したものを直した時は、新しい行だけ', () => {
   const g = G.$global;
   const calls = [];
-  g.LanguageApp = { translate: (t, from, to) => { calls.push([t, from, to]); return t.split('\n').map((l) => '訳:' + l).join('\n'); } };
+  g.LanguageApp = { translate: (t, from, to, o) => { const sep = o && o.contentType === 'html' ? '<br>' : '\n'; calls.push([t, from, to]); return t.split(sep).map((l) => '訳:' + l).join(sep); } };
   try {
     const data = { '内容': '日本語の行\n안녕하세요\nもう1行\n감사합니다', '件名': 'x' };
     assert.deepEqual(plain(G.translateKorean_('activity', data, {})), ['内容']);
@@ -409,4 +409,63 @@ test('お客様に見せる文：原文（韓国語）の所は外す', () => {
   assert.equal(G.withoutOriginal_('訳した文\n\n' + mark + '\n안녕'), '訳した文');
   assert.equal(G.withoutOriginal_('ふつうの文'), 'ふつうの文');
   assert.deepEqual(plain(G.forCustomer_({ '内容': 'a\n' + mark + '\nb', '受付日': '2026-01-01' })), { '内容': 'a', '受付日': '2026-01-01' });
+});
+
+test('翻訳の言い換え：訳す前に PC の言葉を置き換え、ハングルが無くなった行は訳さない。訳した後の言い方もそろえる', () => {
+  const g = G.$global;
+  const calls = [];
+  g.LanguageApp = { translate: (t, f, to, o) => { const sep = o && o.contentType === 'html' ? '<br>' : '\n'; calls.push(t); return t.split(sep).map((l) => l.replace('을 했습니다', 'をリブートしました')).join(sep); } };
+  try {
+    const gl = { pre: [['재부팅', '再起動'], ['프린터', 'プリンター']], post: [['リブート', '再起動']] };
+    const out = plain(G.koToJa_(['프린터', '프린터 재부팅을 했습니다'], gl));
+    assert.equal(out[0], 'プリンター');                     // 置き換えだけで済んだので、訳していない
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].replace(/<[^>]+>/g, ''), 'プリンター 再起動을 했습니다');
+    assert.equal(out[1], 'プリンター 再起動をを再起動しました'.replace('をを再起動', 'を再起動'));
+    // 最初から入っている言い換えは、長いものが先
+    const def = G.translateGlossary_();
+    assert.ok(def.pre.findIndex((x) => x[0] === '윈도우 업데이트') < def.pre.findIndex((x) => x[0] === '윈도우'));
+  } finally { delete g.LanguageApp; }
+});
+
+test('翻訳：英数字（型番・Windows 11・IPアドレスなど）は訳さずに残し、HTML の記号も元に戻す', () => {
+  const g = G.$global;
+  let sent = '';
+  // 英数字を勝手に変える翻訳のつもり（translate="no" の中は変えない）
+  g.LanguageApp = { translate: (t, f, to, o) => {
+    sent = t;
+    assert.equal(o && o.contentType, 'html');
+    return t.replace(/(<span translate="no">[^<]*<\/span>)|Windows|Excel/g, (m, keep) => keep || 'ウィンドウズ').replace(/윈도우 재설치/g, '再インストール');
+  } };
+  try {
+    const out = plain(G.translateKeepAscii_(['Windows 11 윈도우 재설치 (IP 192.168.0.10, Excel & Word)', 'X1 Carbon <Gen 9>']));
+    assert.ok(sent.indexOf('<span translate="no">Windows 11</span>') !== -1);
+    assert.equal(out[0], 'Windows 11 再インストール (IP 192.168.0.10, Excel & Word)');
+    assert.equal(out[1], 'X1 Carbon <Gen 9>');
+  } finally { delete g.LanguageApp; }
+});
+
+test('Office 付きのPC：キッティング日から3か月後を期限にしたライセンスを1台に1つ作り、その機器に割り当てる', () => {
+  assert.equal(G.addMonthsYmd_('2026-11-30', 3), '2027-02-28');      // 月末を越える日は、その月の最後の日
+  assert.equal(G.addMonthsYmd_('2026-01-15', 3), '2026-04-15');
+  const g = G.$global;
+  const saved = { lic: [], alloc: [] };
+  const keep = {};
+  ['readTable_', 'nextId_', 'appendRecord_', 'ensureColumns_', 'logAudit_', 'echoRow_', 'toClient_', 'publicRecord_'].forEach((k) => { keep[k] = g[k]; });
+  g.readTable_ = (sheet) => ({ rows: sheet === G.SHEET_LICENSES ? saved.lic : [] });
+  g.nextId_ = (sheet) => (sheet === G.SHEET_LICENSES ? 'L' + (saved.lic.length + 1) : 'LA' + (saved.alloc.length + 1));
+  g.appendRecord_ = (sheet, rec) => { (sheet === G.SHEET_LICENSES ? saved.lic : saved.alloc).push(rec); };
+  g.ensureColumns_ = () => {}; g.logAudit_ = () => {};
+  g.echoRow_ = (s, b, r) => r; g.toClient_ = (k, r) => r; g.publicRecord_ = (r) => r;
+  try {
+    assert.deepEqual(plain(G.officeTrialLicense_({ '機器ID': 'D1', 'Officeお試し': 'いいえ' })), {});
+    const r = plain(G.officeTrialLicense_({ '機器ID': 'D1', '顧客ID': 'C9', '購入日': '2026-11-30', 'Officeお試し': 'はい', '利用者': '山田' }, { name: '管理者' }));
+    assert.equal(r.officeLicense['有効期限'], '2027-02-28');
+    assert.equal(r.officeLicense['顧客ID'], 'C9');
+    assert.ok(r.officeLicense['備考'].indexOf('[Office切替:D1]') !== -1);
+    assert.equal(r.officeAllocation['機器ID'], 'D1');
+    // もう一度保存しても、2つ目は作らない
+    assert.deepEqual(plain(G.officeTrialLicense_({ '機器ID': 'D1', '顧客ID': 'C9', 'Officeお試し': 'はい' }, { name: '管理者' })), {});
+    assert.equal(saved.lic.length, 1);
+  } finally { Object.keys(keep).forEach((k) => { g[k] = keep[k]; }); }
 });

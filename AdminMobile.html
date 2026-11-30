@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.141.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.145.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -136,6 +136,23 @@ function pAlertSheetInner() {
       '<button type="button" class="btn small" data-act="resolveAlert" data-key="' + esc(a.key) + '">対応済みにする</button></div></div>';
   }).join('') + '</div>';
 }
+// v0.142.0：メーカー窓口（PC もスマホも同じ。探す欄で、名前・窓口・メモから絞る）
+var MAKER_Q = '';
+function makerListHtml() {
+  var t = MAKER_Q.trim();
+  var rows = (S.D.makers || []).filter(function (m) { return !t || textMatch(t, [m['メーカー名'], m['窓口'], m['メモ'], m['電話']]); })
+    .sort(function (a, b) { return cmp(a['メーカー名'], b['メーカー名']); });
+  if (!rows.length) return '<p class="empty">' + (t ? '当てはまる窓口はありません。' : 'まだ登録されていません。「＋ 窓口を追加」から、よく電話するメーカーを入れてください。') + '</p>';
+  return '<div class="mkgrid">' + rows.map(function (m) {
+    return '<div class="mkcard' + (m._pending ? ' pending' : '') + '">' + (m._pending ? '' : makerEditBtn(m)) + makerCardInner(m, false) + '</div>';
+  }).join('') + '</div>';
+}
+VIEWS.makers = function () {
+  if (!S.have.misc) return '<div class="head"><h1>メーカー窓口</h1></div>' + notReadyHtml();
+  return '<div class="head"><h1>メーカー窓口</h1><button type="button" class="btn primary' + (isPhone() ? ' small' : '') + '" data-act="newRecord" data-key="maker">＋ 窓口を追加</button></div>' +
+    '<section class="panel"><div class="pad"><input type="search" id="mkQ" data-mkq="1" autocomplete="off" placeholder="メーカー名・窓口・メモで探す" value="' + esc(MAKER_Q) + '">' +
+    '<div id="mkList">' + makerListHtml() + '</div></div></section>';
+};
 var PHONE_VIEWS = {
   customers: function () {
     var alerts = '';
@@ -850,8 +867,14 @@ function regularMaintHtml() {
   var n = targets.length - left.length, pct = Math.round(n * 100 / targets.length);
   // 全社おわったら、ねぎらいの言葉だけ（数字・棒・印を重ねて出さない）
   var mTitle = '<span class="ico">📋</span><span class="grow">' + Number(D.today.slice(5, 7)) + '月の定期保守 実施状況</span>';
-  // v0.119.0：見出しに出す。今月もう日程を入れたら出さない（月に1回）
-  var planBtn = D.settings['定期保守のカレンダーID'] && D.maintPlanRan !== D.today.slice(0, 7) ? '<button type="button" class="btn small" id="maintPlanBtn" data-act="maintPlan">🗓 日程を自動で作る</button>' : '';
+  // v0.144.0：来月の日程を自動で作るボタンを、いつも見出しに出す（前は、今月もう作っていたら隠していた）。
+  //   もう予定がある顧客・もう実施した顧客は、作る時に外れるので、何度押しても予定は重ならない
+  var ty = Number(D.today.slice(0, 4)), tm = Number(D.today.slice(5, 7));
+  var nextMonth = tm === 12 ? (ty + 1) + '-01' : ty + '-' + ('0' + (tm + 1)).slice(-2);
+  var made = D.maintPlanRan === D.today.slice(0, 7);
+  var planBtn = D.settings['定期保守のカレンダーID']
+    ? '<button type="button" class="btn small primary mplanbtn" id="maintPlanBtn" data-act="maintPlanMonth" data-month="' + nextMonth + '" title="今月・先月の実施日をもとに、' + Number(nextMonth.slice(5, 7)) + '月の定期保守の予定を作ってカレンダーに入れます（もう予定がある顧客は入れません）">🗓 ' + Number(nextMonth.slice(5, 7)) + '月の日程を' + (made ? '見直す' : '自動で作る') + '</button>'
+    : (D.me.isAdmin ? '<button type="button" class="btn small mplanbtn" data-act="maintPlanSetup" title="設定の「定期保守のカレンダーID」を入れると使えます">🗓 日程の自動作成を使う</button>' : '');
   if (!left.length) return '<section class="panel" id="maintPanel"><h2>' + mTitle + '<span class="sub">' + n + ' / ' + targets.length + '社（100%）</span>' + planBtn + '</h2><p class="alldone" id="maintDone">全社おわりました。お疲れ様でした！</p></section>';
   // 出すのは、まだの顧客だけ。「まだ」の印は全行同じなので付けず、進み具合は棒の長さと数字1つで
   return '<section class="panel fold' + (foldOpen('maint') ? ' open' : '') + '" id="maintPanel" data-act="toggleFold" data-fold="maint"><h2' + foldAttrs('maint') + '>' + mTitle + '<span class="sub">' + n + ' / ' + targets.length + '社（' + pct + '%）</span>' + planBtn + foldChev() + '</h2>' +
@@ -988,8 +1011,9 @@ VIEWS.customer = function () {
       '</dl></div></section>' + alertsHtml(id);
       if (!isPhone()) return info;
       var nAlert = S.alerts.filter(function (a) { return a.customerId === id && !a.resolved; }).length;
-      return '<button type="button" class="btn cinfo-toggle" data-act="cinfoToggle" aria-expanded="' + !!S.cinfoOpen + '"><span class="grow">会社の情報' + (nAlert ? '・<b class="warn-t">要対応 ' + nAlert + '件</b>' : '') + '</span>' + (S.cinfoOpen ? '閉じる ▴' : '開く ▾') + '</button>' +
-        (S.cinfoOpen ? info : '');
+      // v0.145.0：何が入っているか分かる名前にし、開いた中にも「編集」を置く
+      return '<button type="button" class="btn cinfo-toggle" data-act="cinfoToggle" aria-expanded="' + !!S.cinfoOpen + '"><span class="grow">🏢 会社の情報（住所・電話・担当者）' + (nAlert ? '・<b class="warn-t">要対応 ' + nAlert + '件</b>' : '') + '</span>' + (S.cinfoOpen ? '閉じる ▴' : '見る ▾') + '</button>' +
+        (S.cinfoOpen ? info.replace('</dl></div></section>', '</dl><div class="row" style="margin-top:10px"><button type="button" class="btn small" data-act="editRecord:customer" data-id="' + esc(id) + '">✏️ 会社の情報を編集</button></div></div></section>') : '');
     })() +
     custTabsHtml(tabs) +
     '<section class="panel">' + body + '</section>';
@@ -1007,7 +1031,7 @@ function recentLineHtml(id, acts, reps, mnts) {
   if (S.have.act) {
     var last = acts.filter(function (a) { return !a._pending; }).slice().sort(function (a, b) { return cmp(b['受付日'] + b['対応ID'], a['受付日'] + a['対応ID']); })[0];
     parts.push(last
-      ? '<button type="button" class="rl-item" data-act="editRecord:activity" data-id="' + esc(last['対応ID']) + '"><b>最後の対応</b>' + esc(md(last['受付日'])) + (last['対応種別'] ? ' ' + esc(last['対応種別']) : '') +
+      ? '<button type="button" class="rl-item" data-act="editRecord:activity" data-id="' + esc(last['対応ID']) + '"><b>最後の対応</b><span class="rl-meta">' + esc(md(last['受付日'])) + (last['対応種別'] ? ' ' + esc(last['対応種別']) : '') + '</span>' +
         '<span class="rl-text">' + esc(String(last['内容'] || '').split('\n')[0]) + '</span></button>'
       : '<span class="rl-item"><b>最後の対応</b>なし</span>');
   }
@@ -2187,7 +2211,7 @@ function settingInputHtml(f, id) {
 var OPTION_GROUPS = [
   ['💻 PC管理（機器）', '機器の登録・一覧で選ぶ値', [['機器種類', '機器の「種類」', 'PC管理とレンタル機器の「種類」'], ['メーカー', '機器の「メーカー」', 'PC管理とレンタル機器の「メーカー」'], ['購入元', '機器の「購入元」', 'PC管理'], ['機器の状況', '機器の「状況」', 'PC管理']]],
   ['🏢 顧客', '顧客の登録で選ぶ値', [['地域', '顧客の「地域」', '顧客。ミーティングの並び順にも使います']]],
-  ['🛠 対応履歴', '対応を記録する時に選ぶ値', [['対応種別', '対応の「対応種別」', '対応履歴'], ['インシデント種別', '対応の「インシデント種別」', '対応履歴'], ['受付方法', '対応の「受付方法」', '対応履歴'], ['対応のステータス', '対応の「ステータス」', '対応履歴'], ['対応の定型文', '対応の「定型文」', '対応履歴の入力のひと押し文']]],
+  ['🛠 対応履歴', '対応を記録する時に選ぶ値', [['対応種別', '対応の「対応種別」', '対応履歴'], ['インシデント種別', '対応の「インシデント種別」', '対応履歴'], ['受付方法', '対応の「受付方法」', '対応履歴'], ['対応のステータス', '対応の「ステータス」', '対応履歴'], ['対応の定型文', '対応の「定型文」', '対応履歴の入力のひと押し文'], ['翻訳の言い換え', '韓国語の翻訳の言い換え', '対応・修理などの韓国語の翻訳']]],
   ['🔧 修理', '修理を受け付ける時に選ぶ値', [['修理種別', '修理の「種別」', '修理'], ['修理のステータス', '修理の「ステータス」', '修理']]],
   ['🔑 ライセンス', 'ライセンスを登録する時の候補', [['ライセンス製品', 'ライセンスの「製品名」', '製品マスター。入力欄に候補として出ます（ここに無い名前も入れられます）']]],
   ['🗓 保守', '保守の実施を記録する時に選ぶ値', [['保守種別', '保守実施の「種別」', 'ミーティングの保守の欄']]],
@@ -2239,6 +2263,7 @@ function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
 var OPTION_HINT = {
   '地域': 'ミーティングの並び順にも使います。',
   '対応種別': '対応履歴の「対応種別」です（訪問・リモートの回数を数える項目は、名前を変えずに残してください）。', '対応の定型文': '対応を記録する時、ひと押しで内容に入れる文です（40文字まで）。',
+  '翻訳の言い換え': '韓国語を日本語に訳す時の言い換えです。「前=後」で入れます。前が韓国語なら訳す前に（例：재부팅=再起動）、日本語なら訳した後に（例：リブート=再起動）置き換えます。よく使う PC の言葉は、最初から入っています。',
   '機器の状況': 'PC管理の「状況」です。基本の値（🔒）は消せません。足した値は「使用中」と同じ扱い（廃棄だけが別）です。',
   '対応のステータス': '対応履歴の「ステータス」です。足した値は「未完了」として扱い、対応の保留の要対応にも出ます。',
   '修理のステータス': '修理の「ステータス」です。足した値は「未完了」として扱います（「完了」にした時だけ完了日が入ります）。',

@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.141.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.146.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -46,6 +46,15 @@ function normalizeField_(f, raw, current, ctx) {
     case 'text':
     case 'secret': {
       const s = cleanText_(raw).replace(/\n/g, ' ');
+      if (f.max && s.length > f.max) throw bad('は' + f.max + '文字までです。');
+      return s;
+    }
+    case 'phones': {
+      // v0.143.0：電話番号をいくつも（1行に1つ。「修理受付：0120-…」のように名前も付けられる）
+      const lines = cleanText_(raw).split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(function (l) { return l; });
+      if (lines.length > 10) throw bad('は10件までです。');
+      if (lines.some(function (l) { return l.length > 80; })) throw bad('は1件80文字までです。');
+      const s = lines.join('\n');
       if (f.max && s.length > f.max) throw bad('は' + f.max + '文字までです。');
       return s;
     }
@@ -288,17 +297,96 @@ function forCustomer_(rec) {
   ['内容', '件名'].forEach(function (k) { if (rec && typeof rec[k] === 'string') rec[k] = withoutOriginal_(rec[k]); });
   return rec;
 }
-function koToJa_(lines) {
+/**
+ * v0.142.0：翻訳の言い換え。[前, 後]
+ *   前がハングル … 訳す前に置き換える（PC の言葉を、決まった日本語にしておく）
+ *   前が日本語など … 訳した後に置き換える（機械翻訳が出しがちな言い方を、ふだんの言い方に直す）
+ * 設定の「選択肢」→「翻訳の言い換え」に「前=後」で足せる（足したものが先に効く）
+ */
+const TRANSLATE_GLOSSARY = [
+  // 訳す前（韓国語 → 日本語の言葉）
+  ['윈도우 업데이트', 'Windows Update'], ['윈도우업데이트', 'Windows Update'], ['윈도우', 'Windows'], ['재부팅', '再起動'], ['리부팅', '再起動'],
+  ['백신', 'ウイルス対策ソフト'], ['공유기', 'ルーター'], ['라우터', 'ルーター'], ['복합기', '複合機'], ['프린터', 'プリンター'], ['드라이버', 'ドライバー'],
+  ['공유 폴더', '共有フォルダー'], ['공유폴더', '共有フォルダー'], ['노트북', 'ノートPC'], ['데스크탑', 'デスクトップPC'], ['데스크톱', 'デスクトップPC'],
+  ['랜선', 'LANケーブル'], ['랜 케이블', 'LANケーブル'], ['와이파이', 'Wi-Fi'], ['아웃룩', 'Outlook'], ['엑셀', 'Excel'], ['파워포인트', 'PowerPoint'],
+  ['오피스', 'Office'], ['원격 지원', 'リモートサポート'], ['원격지원', 'リモートサポート'], ['용지 걸림', '紙詰まり'], ['토너', 'トナー'],
+  ['비밀번호', 'パスワード'], ['이메일', 'メール'], ['백업', 'バックアップ'], ['정기 점검', '定期点検'], ['정기점검', '定期点検'], ['견적', '見積もり'],
+  // 訳した後（日本語の言い方をそろえる）
+  ['リブート', '再起動'], ['再起動を行いました', '再起動しました'], ['ウィンドウズ', 'Windows'], ['ワクチン', 'ウイルス対策ソフト'], ['共有器', 'ルーター'],
+  ['ノートブック', 'ノートPC'], ['プリンタ ', 'プリンター '], ['プリンタ。', 'プリンター。'], ['ドライバ ', 'ドライバー '], ['ドライバ。', 'ドライバー。'],
+  ['複写機', '複合機'], ['顧客様', 'お客様'], ['お客さん', 'お客様'], ['ランケーブル', 'LANケーブル'], ['ワイファイ', 'Wi-Fi'], ['用紙詰まり', '紙詰まり']
+];
+function translateGlossary_() {
+  let extra = [];
+  try {
+    extra = ((getOptions_() || {})['翻訳の言い換え'] || []).filter(function (o) { return o.active !== false; }).map(function (o) {
+      const m = /^(.+?)\s*[=＝]\s*(.*)$/.exec(String(o.value || ''));
+      return m ? [m[1].trim(), m[2].trim()] : null;
+    }).filter(function (x) { return x && x[0]; });
+  } catch (e) { extra = []; }
+  const all = extra.concat(TRANSLATE_GLOSSARY);
+  // 長いものから置き換える（「윈도우 업데이트」を「윈도우」より先に）
+  const sortLen = function (a, b) { return b[0].length - a[0].length; };
+  return {
+    pre: all.filter(function (g) { return HANGUL_RE.test(g[0]); }).sort(sortLen),
+    post: all.filter(function (g) { return !HANGUL_RE.test(g[0]); }).sort(sortLen)
+  };
+}
+function replaceAll_(s, pairs) {
+  pairs.forEach(function (g) { s = s.split(g[0]).join(g[1]); });
+  return s;
+}
+function koToJa_(lines, gloss) {
   if (!lines.length) return [];
-  const joined = LanguageApp.translate(lines.join('\n'), 'ko', 'ja');
-  const out = String(joined || '').split('\n');
-  if (out.length === lines.length) return out;
-  return lines.map(function (l) { return String(LanguageApp.translate(l, 'ko', 'ja') || l); });      // 行の数が合わない時は、1行ずつ
+  gloss = gloss || { pre: [], post: [] };
+  const pre = lines.map(function (l) { return replaceAll_(l, gloss.pre); });
+  // 置き換えでハングルが無くなった行は、訳さない
+  const need = [];
+  pre.forEach(function (l, i) { if (HANGUL_RE.test(l)) need.push(i); });
+  const out = pre.slice();
+  if (need.length) {
+    const src = need.map(function (i) { return pre[i]; });
+    let got = translateKeepAscii_(src);
+    if (got.length !== src.length) got = src.map(function (l) { return translateKeepAscii_([l])[0] || l; });      // 行の数が合わない時は、1行ずつ
+    need.forEach(function (i, n) { out[i] = got[n]; });
+  }
+  return out.map(function (l) { return replaceAll_(l, gloss.post); });
+}
+/**
+ * v0.146.0：英数字（型番・Windows 11・IPアドレス・Excel など）は訳さずにそのまま残す。
+ *   英数字のまとまりを <span translate="no"> で包み、HTML として訳してから、包みを外す（訳すと「ウィンドウズ」「エクセル」のように変わっていた）
+ */
+const ASCII_RUN_RE = /[A-Za-z0-9][A-Za-z0-9.,\-_\/:@#+%&=?~()]*(?:[ \t]+[A-Za-z0-9][A-Za-z0-9.,\-_\/:@#+%&=?~()]*)*/g;
+function htmlEsc_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function htmlUnesc_(s) {
+  return String(s).replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); }).replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); })
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+function protectAscii_(line) {
+  let out = '', at = 0, m;
+  ASCII_RUN_RE.lastIndex = 0;
+  while ((m = ASCII_RUN_RE.exec(line))) {
+    out += htmlEsc_(line.slice(at, m.index)) + '<span translate="no">' + htmlEsc_(m[0]) + '</span>';
+    at = m.index + m[0].length;
+  }
+  return out + htmlEsc_(line.slice(at));
+}
+function translateKeepAscii_(lines) {
+  try {
+    const html = lines.map(protectAscii_).join('<br>');
+    const got = String(LanguageApp.translate(html, 'ko', 'ja', { contentType: 'html' }) || '');
+    return got.split(/<br\s*\/?>/i).map(function (l) { return htmlUnesc_(l.replace(/<\/?span[^>]*>/gi, '').replace(/<[^>]+>/g, '')).replace(/\s+$/, ''); });
+  } catch (e) {
+    // HTML で訳せない時は、ふつうに訳す
+    const got2 = String(LanguageApp.translate(lines.join('\n'), 'ko', 'ja') || '').split('\n');
+    return got2;
+  }
 }
 /** @param {Object=} prev 直す前の記録（あれば、前と同じ行は訳し直さない。訳した後もハングルが残る行（名前など）を、直すたびに訳さないため） */
 function translateKorean_(key, data, settings, prev) {
   if (!TRANSLATE_KEYS[key] || !data || (settings && settings['韓国語を日本語に訳す'] === NO)) return [];
   const done = [];
+  let gloss = null;
   ENTITIES[key].fields.forEach(function (f) {
     if (f.type !== 'longtext' && f.name !== '件名') return;
     const v = data[f.name];
@@ -313,7 +401,7 @@ function translateKorean_(key, data, settings, prev) {
     lines.forEach(function (l, i) { if (HANGUL_RE.test(l) && !same[l]) idx.push(i); });
     if (!idx.length) return;
     let ja;
-    try { ja = koToJa_(idx.map(function (i) { return lines[i]; })); } catch (e) { console.warn('翻訳できませんでした（そのまま保存します）: ' + e); return; }
+    try { gloss = gloss || translateGlossary_(); ja = koToJa_(idx.map(function (i) { return lines[i]; }), gloss); } catch (e) { console.warn('翻訳できませんでした（そのまま保存します）: ' + e); return; }
     const orig = idx.map(function (i) { return lines[i]; });
     idx.forEach(function (i, n) { lines[i] = ja[n] || lines[i]; });
     let out = lines.join('\n');
@@ -325,6 +413,16 @@ function translateKorean_(key, data, settings, prev) {
     done.push(f.name);
   });
   return done;
+}
+
+/** シートが無ければ、見出しだけのシートを作る（withLock_ の中で呼ぶ。v0.142.0） */
+function ensureSheet_(sheetName) {
+  const ss = getSs_();
+  if (ss.getSheetByName(sheetName)) return;
+  const wanted = SCHEMA[sheetName].map(function (c) { return c[0]; });
+  const sheet = ss.insertSheet(sheetName, ss.getNumSheets());
+  sheet.getRange(1, 1, 1, wanted.length).setValues([wanted]);
+  forgetSheet_(sheetName);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +458,7 @@ function saveEntity_(key, params, after) {
     return out;
   });
   function saveBody_() {
+    if (key === 'maker') ensureSheet_(ent.sheet);      // v0.142.0：初期設定の前でも、最初の保存でシートを作る
     ensureColumns_(ent.sheet);
     let existing = id ? findById_(ent.sheet, ent.idField, id) : null;
     // 退避した古い対応を直す時は、元のシートに戻してから（v0.112.0）
@@ -520,8 +619,45 @@ function saveDevice(params) {
   return api_(function () {
     const p = params || {};
     if (p.data && typeof p.data === 'object') fillOwnWarranty_(p.data, getSettings_());
-    return saveEntity_('device', p);
+    return saveEntity_('device', p, officeTrialLicense_);
   });
+}
+/** 'yyyy-MM-dd' に月を足す（月末を越える日は、その月の最後の日にする） */
+function addMonthsYmd_(ymd, months) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  if (!m) return '';
+  const y = Number(m[1]), mo = Number(m[2]) - 1 + months, d = Number(m[3]);
+  const last = new Date(y, mo + 1, 0).getDate();
+  const dt = new Date(y, mo, Math.min(d, last));
+  return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2);
+}
+/**
+ * v0.146.0：Office 付きのPC（「Office 付き」にチェック）なら、キッティング日から3か月後を期限にしたライセンスを作り、その機器に割り当てる。
+ *   1台に1つだけ（備考の印で見分ける）。チェックを外しても、作ったライセンスは消さない（切り替えたら「不使用」にする）。withLock_ の中で呼ばれる
+ */
+function officeTrialLicense_(dev, me) {
+  if (!dev || dev['Officeお試し'] !== YES) return {};
+  const devId = String(dev['機器ID']);
+  const tag = OFFICE_TRIAL_TAG + devId + ']';
+  if (readTable_(SHEET_LICENSES).rows.some(function (l) { return String(l['備考'] || '').indexOf(tag) !== -1; })) return {};
+  const base = parseYmd_(dev['購入日']) || todayYmd_();
+  const due = addMonthsYmd_(base, OFFICE_TRIAL_MONTHS);
+  const now = nowStamp_();
+  const name = [dev['利用者'], dev['機種名'], dev['シリアル']].filter(function (x) { return x; }).join(' / ') || devId;
+  ensureColumns_(SHEET_LICENSES);
+  const licId = nextId_(SHEET_LICENSES, 'ライセンスID', 'L', 4);
+  const lic = {
+    'ライセンスID': licId, '顧客ID': dev['顧客ID'], '製品名': OFFICE_TRIAL_PRODUCT, '数量': 1, '有効期限': due,
+    '契約期間': OFFICE_TRIAL_MONTHS + 'か月（' + base + '〜）', '不使用': NO,
+    '備考': 'キッティングのPC（' + name + '）の Office。お試しの Microsoft 365 を' + OFFICE_TRIAL_MONTHS + 'か月使った後に、永続版へ切り替える。切り替えたら「不使用」を「はい」にする。' + tag,
+    '登録日時': now, '更新日時': now
+  };
+  appendRecord_(SHEET_LICENSES, lic);
+  const allocId = nextId_(SHEET_ALLOCATIONS, '割当ID', 'LA', 5);
+  const alloc = { '割当ID': allocId, 'ライセンスID': licId, '機器ID': devId, '割当日': todayYmd_() };
+  appendRecord_(SHEET_ALLOCATIONS, alloc);
+  logAudit_('ライセンス追加', licId, dev['顧客ID'], '', '', 'Office の切り替え期限 ' + due + '（機器 ' + devId + '）', me ? me.name : '');
+  return { officeLicense: toClient_('license', echoRow_(SHEET_LICENSES, null, lic)), officeAllocation: publicRecord_(echoRow_(SHEET_ALLOCATIONS, null, alloc)) };
 }
 /**
  * v0.122.0：購入元が自社（EN・GROW）で、保証期限が空の時は、キッティング日（購入日）から1年（1年後の前日）を入れる。
@@ -598,6 +734,7 @@ function saveRental(params) { return api_(function () { return saveEntity_('rent
 function saveLoan(params) { return api_(function () { return saveEntity_('loan', params); }); }
 function saveProject(params) { return api_(function () { return saveEntity_('project', params); }); }
 function saveSalesLog(params) { return api_(function () { return saveEntity_('saleslog', params); }); }
+function saveMaker(params) { return api_(function () { return saveEntity_('maker', params); }); }
 
 // 公開関数：削除（管理者）。@param {{token:string, id:string}} params
 function deleteActivity(params) { return api_(function () { return deleteEntity_('activity', params); }); }
@@ -612,6 +749,7 @@ function deleteRental(params) { return api_(function () { return deleteEntity_('
 function deleteLoan(params) { return api_(function () { return deleteEntity_('loan', params); }); }
 function deleteProject(params) { return api_(function () { return deleteEntity_('project', params); }); }
 function deleteSalesLog(params) { return api_(function () { return deleteEntity_('saleslog', params); }); }
+function deleteMaker(params) { return api_(function () { return deleteEntity_('maker', params); }); }
 
 /**
  * 見込みの案件を、顧客につなげる／受注して開発に入る（v0.82.0。v0.81.0 の convertDeal を案件1本にした）。
@@ -861,6 +999,12 @@ function saveSettings(params) {
         if (v && !/^https:\/\/script\.google\.com\/[A-Za-z0-9_\-\/.]+\/exec$/.test(v)) {
           throw appError_('invalid', '「' + key + '」は https://script.google.com/…/exec の形で入れてください。');
         }
+      } else if (type === 'siteurl') {
+        // v0.141.1：公開サイト（Netlify など）は https のサイトのURL。最後に「/」が無ければ付ける
+        if (v && !/^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:\d+)?(\/[A-Za-z0-9_\-.\/~%]*)?$/.test(v)) {
+          throw appError_('invalid', '「' + key + '」は https://xxxx.netlify.app/ の形で入れてください。');
+        }
+        if (v && /^https:\/\/[^/]+$/.test(v)) v += '/';
       } else if (type === 'words') {
         if (v.length > 300) throw appError_('invalid', '「' + key + '」は300文字までです。');
       } else if (type === 'rssurl') {
@@ -1236,8 +1380,16 @@ function moveDevice(params) {
       });
       updateRowsSame_(SHEET_LOANS, loanRows, { '修理ID': '', '更新日時': now });
 
+      // v0.146.0：この機器の Office 切り替えのライセンス（自動で作ったもの）は、機器と一緒に移す（割当も残す）
+      const officeTag = OFFICE_TRIAL_TAG + deviceId + ']';
+      const tagged = readTable_(SHEET_LICENSES).rows.filter(function (l) { return String(l['備考'] || '').indexOf(officeTag) !== -1; });
+      const officeLics = tagged.filter(function (l) { return String(l['顧客ID']) !== toId; });
+      const keepLic = {};
+      tagged.forEach(function (l) { keepLic[String(l['ライセンスID'])] = true; });
+      updateRowsSame_(SHEET_LICENSES, officeLics.map(function (l) { return l._row; }), { '顧客ID': toId, '更新日時': now });
+      moved.licenses = officeLics.map(function (l) { return String(l['ライセンスID']); });
       // ライセンスの割当は外す（下の行から消す）
-      const allocList = rowsWhere_(SHEET_ALLOCATIONS, '機器ID', deviceId);
+      const allocList = rowsWhere_(SHEET_ALLOCATIONS, '機器ID', deviceId).filter(function (a) { return !keepLic[String(a['ライセンスID'])]; });
       const allocRows = allocList
         .map(function (a) { return a._row; })
         .sort(function (a, b) { return b - a; });
@@ -1247,7 +1399,8 @@ function moveDevice(params) {
 
       const summary = [custLabel_(from) + ' → ' + custLabel_(toId),
         '対応' + moved.activities.length + '・修理' + moved.repairs.length + '・保守' + moved.maintenances.length + '・認証情報' + moved.credentials.length + '件を一緒に移した',
-        moved.allocations ? 'ライセンスの割当' + moved.allocations + '件を外した' : ''].filter(function (x) { return x; }).join(' / ');
+        moved.allocations ? 'ライセンスの割当' + moved.allocations + '件を外した' : '',
+        moved.licenses.length ? 'Office 切り替えのライセンス' + moved.licenses.length + '件も一緒に移した' : ''].filter(function (x) { return x; }).join(' / ');
       logAudit_('機器の顧客を移動', deviceId, toId, '顧客ID', from, summary, me.name);
       if (from) logAudit_('機器の顧客を移動', deviceId, from, '顧客ID', from, summary, me.name);
       // 書いた値から返事を作る（読み直さない。v0.126.0）
@@ -1257,8 +1410,9 @@ function moveDevice(params) {
     if (p.data && typeof p.data === 'object') {
       const data = Object.assign({}, p.data, { '機器ID': String(p.deviceId), '顧客ID': String(p.customerId) });
       fillOwnWarranty_(data, getSettings_());
-      const saved = saveEntity_('device', { token: p.token, data: data });
+      const saved = saveEntity_('device', { token: p.token, data: data }, officeTrialLicense_);
       res.record = saved.record;
+      if (saved.officeLicense) { res.officeLicense = saved.officeLicense; res.officeAllocation = saved.officeAllocation; }
     }
     res.warm = SHEET_DEVICES;
     return res;

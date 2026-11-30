@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.140.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.146.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1235,11 +1235,11 @@ document.addEventListener('pointercancel', layoutEndDrag);
 
 // ---- 登録・編集のフォーム ----
 var COLLECTION = { customer: 'customers', device: 'devices', license: 'licenses', activity: 'activities', repair: 'repairs',
-  maintenance: 'maintenances', memo: 'memos', notice: 'notices', wininfo: 'wininfo', rental: 'rentals', loan: 'loans', project: 'projects', saleslog: 'saleslogs' };
+  maintenance: 'maintenances', memo: 'memos', notice: 'notices', wininfo: 'wininfo', rental: 'rentals', loan: 'loans', project: 'projects', maker: 'makers', saleslog: 'saleslogs' };
 var SAVE_FN = { customer: 'saveCustomer', device: 'saveDevice', license: 'saveLicense', activity: 'saveActivity', repair: 'saveRepair', credential: 'saveCredential',
-  maintenance: 'saveMaintenance', memo: 'saveMemo', notice: 'saveNotice', wininfo: 'saveWinInfo', rental: 'saveRental', loan: 'saveLoan', project: 'saveProject', saleslog: 'saveSalesLog' };
+  maintenance: 'saveMaintenance', memo: 'saveMemo', notice: 'saveNotice', wininfo: 'saveWinInfo', rental: 'saveRental', loan: 'saveLoan', project: 'saveProject', maker: 'saveMaker', saleslog: 'saveSalesLog' };
 var DELETE_FN = { activity: 'deleteActivity', repair: 'deleteRepair', license: 'deleteLicense', credential: 'deleteCredential',
-  maintenance: 'deleteMaintenance', memo: 'deleteMemo', notice: 'deleteNotice', wininfo: 'deleteWinInfo', rental: 'deleteRental', loan: 'deleteLoan', device: 'deleteDevice', project: 'deleteProject', saleslog: 'deleteSalesLog' };
+  maintenance: 'deleteMaintenance', memo: 'deleteMemo', notice: 'deleteNotice', wininfo: 'deleteWinInfo', rental: 'deleteRental', loan: 'deleteLoan', device: 'deleteDevice', project: 'deleteProject', maker: 'deleteMaker', saleslog: 'deleteSalesLog' };
 var FIELD_LABEL = { '貸出先': '現場名', '顧客ID': '顧客', '機器ID': '機器', '元の対応ID': '元になった対応', '対象ID': '対象', 'レンタルID': 'レンタル機器', '修理ID': '修理案件のID', '案件ID': '案件' };
 // 顧客を選ばなくてもよい種類で、顧客の欄に添える説明
 var CUSTOMER_HINT = { memo: '選ばなければ、全体のメモになります。', notice: '選ばなければ、全ての顧客のお客様ページに出ます。', loan: '顧客でない相手に貸す時は、下の「現場名」に書きます。', project: '見込みの段階（問い合わせ・提案中・見積）は、空でも構いません。一覧の「顧客にする」「受注」で自動で入ります。', saleslog: '顧客でない相手の時は、「相手先」か「案件」を入れます。' };
@@ -1304,10 +1304,27 @@ function chipChoices(f, value) {
   return list && list.length && list.length <= 8 ? list : null;
 }
 
+var TRANSLATE_FIELD_KEYS = { activity: 1, repair: 1, maintenance: 1, memo: 1 };      // サーバーの TRANSLATE_KEYS と同じ
 function fieldHtml(key, f, value, ctx) {
   var id = 'f' + ctx.seq + '_' + ctx.i;
   var name = esc(f.name);
   var label = f.label || FIELD_LABEL[f.name] || f.name;
+  // v0.142.0：「はい／いいえ」をチェックで入れる項目（対応のピン留め・会議で共有）。値は隠した欄に「はい」「いいえ」で持つ
+  if (f.type === 'yesno' && f.check) {
+    var on = String(value === '' || value === undefined || value === null ? (f.def || 'いいえ') : value) === 'はい';
+    return '<div class="field chkfield" data-field="' + name + '"><input type="hidden" name="' + name + '" value="' + (on ? 'はい' : 'いいえ') + '">' +
+      '<label class="chkline" for="' + id + '"><input type="checkbox" id="' + id + '" data-yn="' + name + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + '</span></label>' +
+      (f.hint ? '<small class="fhint">' + esc(f.hint) + '</small>' : '') + '</div>';
+  }
+  // v0.143.0：電話番号をいくつも（窓口の名前＋番号の行を足していく）。値は隠した欄に「名前：番号」を1行に1つで持つ
+  if (f.type === 'phones') {
+    var plist = parsePhones(value);
+    if (!plist.length) plist = [{ label: '', num: '' }];
+    return '<div class="field wide" data-field="' + name + '"><span class="lab">' + esc(label) + (f.hint ? '<small class="fhint">' + esc(f.hint) + '</small>' : '') + '</span>' +
+      '<input type="hidden" name="' + name + '" value="' + esc(phonesText(plist)) + '">' +
+      '<div class="phrows" data-phones="' + name + '">' + plist.map(phoneRowHtml).join('') + '</div>' +
+      '<button type="button" class="btn small" data-act="phoneAdd">＋ 番号を追加</button></div>';
+  }
   var req = f.required ? ' required' : '';
   var common = ' id="' + id + '" name="' + name + '"' + req;
   var input, group = false, wide = WIDE[f.type];
@@ -1386,7 +1403,10 @@ function fieldHtml(key, f, value, ctx) {
   var mark = f.required ? '<span class="req">必須</span>' : '';
   var fhint = f.hint ? '<small class="fhint">' + esc(f.hint) + '</small>' : '';   // v0.122.0：項目名の下の小さな説明
   var tag = group ? '<span class="lab">' + esc(label) + mark + fhint + '</span>' : '<label for="' + id + '">' + esc(label) + mark + fhint + '</label>';
-  return '<div class="field' + (wide ? ' wide' : '') + '" data-field="' + name + '">' + tag + input + hint + '</div>';
+  // v0.146.0：韓国語を訳す欄には、小さく説明を出す（訳すのはハングルの所だけ）
+  var trNote = TRANSLATE_FIELD_KEYS[key] && (f.type === 'longtext' || f.name === '件名') && S.D.settings && S.D.settings['韓国語を日本語に訳す'] !== 'いいえ'
+    ? '<small class="trnote">🌐 韓国語（ハングル）の所だけ、保存の時に日本語に訳します。日本語・英数字はそのまま' + (f.type === 'longtext' ? '（原文は下に残ります）' : '') + '</small>' : '';
+  return '<div class="field' + (wide ? ' wide' : '') + '" data-field="' + name + '">' + tag + input + hint + trNote + '</div>';
 }
 /** 製品マスターの候補（設定の「選択肢」の値と、今入っている製品名）。入力欄に添える。候補にないものも、そのまま入れられる（v0.103.0） */
 function masterListHtml(listId, f) {
@@ -1482,7 +1502,8 @@ function previewRecord(key, rec) {
   };
   var rows = fields.map(show).join('');
   var extra = '';
-  if (key === 'device') extra = '<div class="box" id="diagBox">' + diagBoxInner(id) + '</div>';
+  if (key === 'device') extra = makerBoxHtml(rec['メーカー']) + '<div class="box" id="diagBox">' + diagBoxInner(id) + '</div>';
+  if (key === 'repair') extra = makerBoxHtml(repairMaker(rec));
   var hasPhoto = PHOTO_LABEL[key] && S.D.photoKinds.indexOf(key) !== -1;
   var canEdit = !rec._pending;
   var wrap = openModal(
@@ -1549,6 +1570,7 @@ function openForm(key, rec, preset) {
   if (key === 'project' && !isNew) extra = '<div class="row"><button type="button" class="btn small" data-act="salesFromProject" data-id="' + esc(id) + '">この案件の営業を記録</button></div>';
   if (key === 'saleslog' && !isNew && !rec['案件ID']) extra = '<div class="row"><button type="button" class="btn small" data-act="projectFromSales" data-id="' + esc(id) + '">この内容で案件にする</button></div>';
   if (key === 'rental' && !isNew) extra = '<div class="box" id="rtHist">' + rentalHistoryHtml(id) + '</div>';
+  if ((key === 'device' || key === 'repair') && !isNew) extra += makerBoxHtml(key === 'device' ? rec['メーカー'] : repairMaker(rec));      // v0.142.0
   if (key === 'loan' && !isNew) extra = '<div class="row"><button type="button" class="btn small" data-act="printLoan" data-id="' + esc(id) + '">' + (rec['返却日'] ? '返却確認書を印刷' : '貸出書を印刷') + '</button></div>';
   // 同じ種類（同じ記録）の入力しかけが残っていたら、窓の上で知らせる
   var offer = draftOpening ? null : draftsLive().filter(function (d) { return d.key === key && d.id === (id || ''); })[0];      // v0.135.0：送っている最中・もう保存されたものは出さない
@@ -1749,7 +1771,7 @@ function sameValue(a, b) {
 }
 /** 前の記録と、窓に入っている値の違い → [{label, before, after}] */
 /** スマホの下のメニュー：自分で選んだ4つ（選んでいなければ、PC管理・対応・修理・ライセンス） */
-var BNAV_CHOICES = [['customers', '顧客情報'], ['activities', '対応'], ['repairs', '修理'], ['licenses', 'ライセンス'], ['meeting', 'ミーティング'], ['rentals', 'レンタル'], ['projects', '案件・営業'], ['notices', 'お知らせ']];
+var BNAV_CHOICES = [['customers', '顧客情報'], ['activities', '対応'], ['repairs', '修理'], ['licenses', 'ライセンス'], ['meeting', 'ミーティング'], ['rentals', 'レンタル'], ['projects', '案件・営業'], ['notices', 'お知らせ'], ['makers', 'メーカー窓口']];
 function bnavOptions() { return BNAV_CHOICES.filter(function (c) { return navVisible(c[0]); }); }
 function bnavList() {
   var opts = bnavOptions(), byId = {}, out = [];
@@ -1758,6 +1780,70 @@ function bnavList() {
   ['customers', 'activities', 'repairs', 'licenses'].forEach(function (id) { if (byId[id] && out.indexOf(byId[id]) === -1 && out.length < 4) out.push(byId[id]); });
   opts.forEach(function (c) { if (out.indexOf(c) === -1 && out.length < 4) out.push(c); });
   return out;
+}
+// ---- v0.142.0：メーカー窓口（サポートの電話・受付時間など）
+function makerNorm(s) { return String(s || '').toLowerCase().replace(/株式会社|（株）|\(株\)|有限会社|inc\.?|corp\.?|co\.,?\s*ltd\.?|ltd\.?|japan|ジャパン|日本/g, '').replace(/[\s・･.,、。\-‐ー_（）()]/g, ''); }
+function makerNames(m) {
+  var names = [m['メーカー名']];
+  var al = /別名[：:]\s*([^\n]+)/.exec(String(m['メモ'] || ''));
+  if (al) names = names.concat(al[1].split(/[、,，\/]/));
+  return names.map(makerNorm).filter(function (x) { return x; });
+}
+/** 機器の「メーカー」などから、その窓口を探す（名前の書き方の違い・別名も見る） */
+function findMaker(name) {
+  var n = makerNorm(name);
+  if (!n || !S.D || !S.D.makers) return null;
+  return S.D.makers.filter(function (m) { return makerNames(m).indexOf(n) !== -1; })[0] ||
+    S.D.makers.filter(function (m) { return makerNames(m).some(function (x) { return x.length >= 3 && (n.indexOf(x) !== -1 || x.indexOf(n) !== -1); }); })[0] || null;
+}
+function repairMaker(r) {
+  if (!r) return '';
+  var d = r['機器ID'] ? IDX.dev[r['機器ID']] : null;
+  return (d && d['メーカー']) || r['メーカー'] || '';
+}
+/** 電話の値（1行に1つ。前の版の「/」区切りも読む）→ [{label, num}] */
+function parsePhones(v) {
+  var lines = String(v || '').split(/\n/);
+  if (lines.length === 1) lines = lines[0].split(/\s*[\/、,]\s*|\s{2,}/);
+  return lines.map(function (l) {
+    l = l.trim();
+    if (!l) return null;
+    var m = /(\+?[0-9０-９][0-9０-９\-‐－ー()（）\s]{4,}[0-9０-９])/.exec(l);
+    var num = m ? m[1].trim() : '';
+    var label = (m ? l.replace(m[1], '') : l).replace(/[：:\s]+$/, '').replace(/^[：:\s]+/, '').trim();
+    return { label: num ? label : '', num: num || l };
+  }).filter(function (x) { return x; });
+}
+function phonesText(list) { return list.filter(function (p) { return String(p.num || '').trim(); }).map(function (p) { return (p.label ? p.label.trim() + '：' : '') + String(p.num).trim(); }).join('\n'); }
+function phoneRowHtml(p) {
+  return '<div class="phrow"><input type="text" class="ph-label" maxlength="30" placeholder="窓口名（任意）" value="' + esc(p.label || '') + '">' +
+    '<input type="text" class="ph-num" maxlength="40" inputmode="tel" placeholder="0120-000-000" value="' + esc(p.num || '') + '">' +
+    '<button type="button" class="btn small ph-del" data-act="phoneDel" aria-label="この番号を消す" title="この番号を消す">×</button></div>';
+}
+/** 電話の行から、隠した欄を作り直す */
+function phonesSync(box) {
+  var form = box.closest('form'), hid = form && form.elements[box.dataset.phones];
+  if (!hid) return;
+  hid.value = phonesText(Array.prototype.map.call(box.querySelectorAll('.phrow'), function (r) { return { label: r.querySelector('.ph-label').value, num: r.querySelector('.ph-num').value }; }));
+}
+function safeUrl(v) { v = String(v || '').trim(); if (/^www\./i.test(v)) v = 'https://' + v; return /^https?:\/\/[^\s<>"']+$/i.test(v) ? v : ''; }
+function telHref(v) { return 'tel:' + String(v || '').replace(/[０-９＋]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[^0-9+]/g, ''); }
+/** 窓口の中身（カード・機器の窓で同じ） */
+function makerCardInner(m, compact) {
+  var tel = parsePhones(m['電話']);
+  return '<div class="mk-top"><b class="mk-name">' + esc(m['メーカー名']) + '</b>' + (m['窓口'] ? '<span class="mk-desk">' + esc(m['窓口']) + '</span>' : '') + '</div>' +
+    '<div class="mk-acts">' + tel.map(function (t) { return '<a class="btn small primary mk-tel" href="' + esc(telHref(t.num)) + '">' + (t.label ? '<span class="mk-tl">' + esc(t.label) + '</span>' : '') + '<span class="mk-tn">📞 ' + esc(t.num) + '</span></a>'; }).join('') +
+      (safeUrl(m['URL']) ? '<a class="btn small" href="' + esc(safeUrl(m['URL'])) + '" target="_blank" rel="noopener noreferrer">🌐 サポートのページ</a>' : '') +
+      (m['メール'] ? '<a class="btn small" href="mailto:' + esc(m['メール']) + '">✉ メール</a>' : '') + '</div>' +
+    (m['受付時間'] ? '<div class="mk-time">🕘 ' + esc(m['受付時間']) + '</div>' : '') +
+    (m['メモ'] && !compact ? '<div class="mk-memo">' + linkify(m['メモ']) + '</div>' : m['メモ'] ? '<div class="mk-memo">' + esc(String(m['メモ']).split('\n')[0]) + '</div>' : '');
+}
+/** 窓口を直すボタン（✏️ だけ。v0.143.0） */
+function makerEditBtn(m) { return '<button type="button" class="mk-edit" data-act="makerEdit" data-id="' + esc(m['メーカーID']) + '" title="この窓口を直す" aria-label="' + esc(m['メーカー名']) + 'の窓口を直す">✏️</button>'; }
+function makerBoxHtml(name) {
+  var m = findMaker(name);
+  if (!m) return name && S.D && S.D.makers ? '<div class="box mkbox none"><span class="sub">「' + esc(name) + '」の窓口はまだ登録されていません。</span> <button type="button" class="btn small" data-act="newMaker" data-name="' + esc(name) + '">＋ 窓口を登録</button></div>' : '';
+  return '<div class="box mkbox"><div class="mk-cap"><span class="grow">メーカーの窓口</span>' + makerEditBtn(m) + '</div>' + makerCardInner(m, true) + '</div>';
 }
 /** スマホの「☰ メニュー」に並べる画面（下のメニューに無いものだけ。v0.136.0） */
 function menuScreens() {
@@ -1973,6 +2059,7 @@ function submitRecordForm(form, next) {
       ['activities', 'repairs', 'maintenances'].forEach(function (n) {
         (S.D[n] || []).forEach(function (x) { if (x['機器ID'] === devId && x['顧客ID'] === fromCust) { moved.push(x); x['顧客ID'] = toCust; } });
       });
+      (S.D.licenses || []).forEach(function (l) { if (String(l['備考'] || '').indexOf('[Office切替:' + devId + ']') !== -1 && l['顧客ID'] === fromCust) { moved.push(l); l['顧客ID'] = toCust; } });      // v0.146.0
       Object.keys(data).forEach(function (k) { if (k !== 'lockCustomer') origDev[k] = data[k]; });
       origDev['顧客ID'] = toCust;
       if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; }
@@ -1989,7 +2076,7 @@ function submitRecordForm(form, next) {
         if (movDraft) draftDropId(movDraft);
         applyMovedDevice(fromCust, toCust, r);
         var m = r.moved;
-        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : ''));
+        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : '') + (r.officeLicense ? '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）' : ''));
         refreshPartSoon('device');
       }).catch(function (e) {
         if (!S.D || S.token !== movTok) return;
@@ -2096,7 +2183,8 @@ function submitRecordForm(form, next) {
     if (key === 'activity') S.actRange = {};
     reindex();
     S.alertsStale = true;
-    toast((r.created ? schema.label + 'を追加しました' : '保存しました') + (r.translated && r.translated.length ? '（韓国語を日本語に訳しました。原文も残しています）' : ''));
+    var officeNote = applyOfficeLicense(r);
+    toast((r.created ? schema.label + 'を追加しました' : '保存しました') + (r.translated && r.translated.length ? '（韓国語を日本語に訳しました。原文も残しています）' : '') + officeNote);
     if (draftId) { draftDropId(draftId); delete S.sending[draftId]; setTimeout(function () { draftDropId(draftId); if (S.D && $('draftBar')) softRender(); }, 1200); }
     S.savedAt[key + ':' + r.record[idField]] = Date.now();
     noteSaved(key, r.record);
@@ -2322,6 +2410,7 @@ function openMaintPlan(month) {
     var old = document.getElementById('mplanWrap'); if (old) closeModal(old);
     var w = openModal(maintPlanHtml(r, t.slice(0, 7), next));
     w.id = 'mplanWrap';
+    w.querySelector('.dialog').classList.add('wide');      // v0.144.0：表が入りきるように広く
   }).catch(failToast);
 }
 function maintPlanHtml(r, cur, next) {
@@ -2480,9 +2569,23 @@ document.addEventListener('change', function (e) {
 });
 
 // v0.126.0：機器を別の顧客へ移した後、手元のデータだけ直す（前は全部を読み直していて、移すたびに待たされた）
+/** v0.146.0：Office 付きのPCで、自動で作ったライセンスを手元に入れる。知らせの文を返す */
+function applyOfficeLicense(r) {
+  if (!r || !r.officeLicense || !S.D) return '';
+  if (Array.isArray(S.D.licenses) && S.have.lic) {
+    upsert(S.D.licenses, 'ライセンスID', r.officeLicense);
+    if (r.officeAllocation && Array.isArray(S.D.allocations)) upsert(S.D.allocations, '割当ID', r.officeAllocation);
+    reindex();
+  }
+  if (typeof refreshPartSoon === 'function') refreshPartSoon('license');
+  return '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）';
+}
 function applyMovedDevice(fromCust, toCust, r) {
   if (!S.D || !r) return;
   upsert(S.D.devices, '機器ID', r.record);
+  // v0.146.0：Office 切り替えのライセンスも、機器と一緒に移る
+  ((r.moved && r.moved.licenses) || []).forEach(function (id) { var l = findRecord('license', id); if (l) l['顧客ID'] = toCust; });
+  if (r.officeLicense) applyOfficeLicense(r);
   var setCust = function (list, idf, ids) {
     if (!list || !ids || !ids.length) return;
     var want = {}; ids.forEach(function (x) { want[x] = true; });
