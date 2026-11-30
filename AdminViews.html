@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.142.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -17,6 +17,25 @@ var NAV_MORE = ['notices', 'makers', 'settings'];
  * tag：表の中は button、スマホのカード（カード自体がボタン）の中は span にする
  */
 /** v0.140.0：未完了で、最後の更新から「放置の目安の日数」以上たったもの。日数を返す（目立たせないものは 0） */
+/**
+ * v0.147.0：「Office 付き（3か月お試し後に永続版へ）」の機器に付ける印。切り替えの期限が近い・過ぎたら色を変える。
+ *   切り替えが済んだ（自動で作ったライセンスを「不使用」にした）ら出さない
+ */
+function officeTrialLicenseOf(d) {
+  var tag = '[Office切替:' + d['機器ID'] + ']';
+  return (S.D.licenses || []).filter(function (l) { return String(l['備考'] || '').indexOf(tag) !== -1; })[0] || null;
+}
+function officeTagHtml(d) {
+  if (!d || d['Officeお試し'] !== 'はい') return '';
+  var lic = officeTrialLicenseOf(d);
+  if (lic && lic['不使用'] === 'はい') return '';
+  var due = lic ? String(lic['有効期限'] || '') : '';
+  var days = due ? daysUntil(due) : null;
+  var tone = days === null ? '' : days < 0 ? ' late' : days <= (S.D.licenseWarnDays || 30) ? ' soon' : '';
+  var md = due ? Number(due.slice(5, 7)) + '/' + Number(due.slice(8, 10)) : '';
+  var tip = 'Office お試し中（Microsoft 365 を3か月使ってから永続版へ切り替え）' + (due ? '。切り替えの期限 ' + due + (days !== null && days < 0 ? '（過ぎています）' : days !== null ? '（あと' + days + '日）' : '') : '');
+  return ' <span class="pill officetag' + tone + '" title="' + esc(tip) + '">💼 Officeお試し' + (md ? ' 〜' + md : '') + '</span>';
+}
 function staleDaysOf(key, r) {
   var limit = S.D.staleDays === undefined ? 3 : Number(S.D.staleDays) || 0;
   if (!limit || !r || r._pending) return 0;
@@ -552,7 +571,7 @@ function activeOptions(category, current) {
 // 列の定義（一覧と、顧客の詳細の両方で使う）
 var COL = {
   devCustomer: { label: '顧客', html: function (d) { return esc(custName(d['顧客ID'])); }, key: function (d) { return custName(d['顧客ID']); }, cls: 'cname' },
-  devKind: { label: '種類', html: function (d) { return esc(d['種類']); }, key: function (d) { return d['種類']; }, cls: 'nowrap' },
+  devKind: { label: '種類', html: function (d) { return esc(d['種類']) + officeTagHtml(d); }, key: function (d) { return d['種類']; }, cls: 'nowrap' },
   devUser: { label: '利用者', html: function (d) { return esc(d['利用者']) + photoMark('device', d['機器ID']) + (d['部署'] ? '<span class="minor">' + esc(d['部署']) + '</span>' : ''); }, key: function (d) { return d['ふりがな'] || d['利用者']; }, cls: 'title strong' },
   devModel: { label: 'メーカー・機種', html: function (d) { return esc(d['機種名']) + (d['メーカー'] ? '<span class="minor">' + esc(d['メーカー']) + '</span>' : ''); }, key: function (d) { return d['メーカー'] + d['機種名']; }, cls: 'title' },
   devSerial: { label: 'シリアル', html: function (d) { var g = IDX.diag[d['機器ID']]; return esc(d['シリアル']) + (g && g['コンピューター名'] ? '<span class="minor">' + esc(g['コンピューター名']) + '</span>' : ''); }, key: function (d) { return d['シリアル']; }, ml: 'S/N' },
@@ -737,7 +756,7 @@ function foundHtml() {
   if (!text) return '';
   var rows = S.D.devices.filter(function (d) {
     var g = IDX.diag[d['機器ID']] || {};
-    return textMatch(text, [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
+    return textMatch(text, [officeTagHtml(d) ? 'Officeお試し office オフィス' : '', d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
   return '<section class="panel" id="foundPanel"><h2><span class="grow">機器の検索結果 ' + rows.length + '台</span><button type="button" class="btn small" data-act="clearFind">閉じる</button></h2>' +
     tableHtml('found', [COL.devCustomer, COL.devUser, COL.devModel, COL.devSerial, COL.devPlace, COL.devState], rows.slice(0, 50),
@@ -831,7 +850,7 @@ function homeHitsHtml() {
   if (!text) return '<p class="note">機器は、利用者・ふりがな・機種名・シリアル・設置場所・顧客名で探せます。押すと、その機器の編集が開きます。</p>';
   var devs = S.D.devices.filter(function (d) {
     var g = IDX.diag[d['機器ID']] || {};
-    return !d._pending && textMatch(text, [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
+    return !d._pending && textMatch(text, [officeTagHtml(d) ? 'Officeお試し office オフィス' : '', d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
   var html = '<div class="hits" id="homeDevHits"><div class="cap">機器 ' + devs.length + '台' + (devs.length > 20 ? '（先頭の20台。言葉を足すと絞れます）' : '') + '</div>' +
     devs.slice(0, 20).map(function (d) {

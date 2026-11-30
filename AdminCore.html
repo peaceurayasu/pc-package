@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.142.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -183,7 +183,8 @@ function reindex() {
   D.customers.forEach(function (c) { IDX.cust[c['顧客ID']] = c; });
   D.devices.forEach(function (d) {
     IDX.dev[d['機器ID']] = d;
-    if (d['状況'] !== '廃棄') IDX.devCount[d['顧客ID']] = (IDX.devCount[d['顧客ID']] || 0) + 1;
+    // v0.147.0：顧客のカード・表の台数は、使用中のPC（ノート・デスクトップなど）だけを数える（プリンター・未使用・廃棄は数えない）
+    if (d['状況'] === '使用中' && !d._pending && MM_PC_KIND.test(String(d['種類'] || ''))) IDX.devCount[d['顧客ID']] = (IDX.devCount[d['顧客ID']] || 0) + 1;
   });
   D.licenses.forEach(function (l) { IDX.lic[l['ライセンスID']] = l; });
   D.activities.forEach(function (a) { if (isOpenActivity(a)) IDX.openAct[a['顧客ID']] = (IDX.openAct[a['顧客ID']] || 0) + 1; });
