@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.143.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1828,7 +1828,7 @@ function telHref(v) { return 'tel:' + String(v || '').replace(/[０-９＋]/g, f
 function makerCardInner(m, compact) {
   var tel = parsePhones(m['電話']);
   return '<div class="mk-top"><b class="mk-name">' + esc(m['メーカー名']) + '</b>' + (m['窓口'] ? '<span class="mk-desk">' + esc(m['窓口']) + '</span>' : '') + '</div>' +
-    '<div class="mk-acts">' + tel.map(function (t) { return '<a class="btn small primary mk-tel" href="' + esc(telHref(t.num)) + '">📞 ' + (t.label ? '<span class="mk-tl">' + esc(t.label) + '</span>' : '') + esc(t.num) + '</a>'; }).join('') +
+    '<div class="mk-acts">' + tel.map(function (t) { return '<a class="btn small primary mk-tel" href="' + esc(telHref(t.num)) + '">' + (t.label ? '<span class="mk-tl">' + esc(t.label) + '</span>' : '') + '<span class="mk-tn">📞 ' + esc(t.num) + '</span></a>'; }).join('') +
       (safeUrl(m['URL']) ? '<a class="btn small" href="' + esc(safeUrl(m['URL'])) + '" target="_blank" rel="noopener noreferrer">🌐 サポートのページ</a>' : '') +
       (m['メール'] ? '<a class="btn small" href="mailto:' + esc(m['メール']) + '">✉ メール</a>' : '') + '</div>' +
     (m['受付時間'] ? '<div class="mk-time">🕘 ' + esc(m['受付時間']) + '</div>' : '') +
@@ -2404,6 +2404,7 @@ function openMaintPlan(month) {
     var old = document.getElementById('mplanWrap'); if (old) closeModal(old);
     var w = openModal(maintPlanHtml(r, t.slice(0, 7), next));
     w.id = 'mplanWrap';
+    w.querySelector('.dialog').classList.add('wide');      // v0.144.0：表が入りきるように広く
   }).catch(failToast);
 }
 function maintPlanHtml(r, cur, next) {

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.143.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1099,6 +1099,14 @@ var ACT = {
     openForm('project', null, { '案件名': (sl['相手先'] ? sl['相手先'] + ' ' : '') + (first || '新しい案件'), '顧客ID': sl['顧客ID'] || '', '次にやること': sl['次回アクション'] || '', '次の連絡日': sl['次回予定日'] || '', '備考': sl['内容'] || '', linkSales: sl['営業ID'] });
   },
   maintPlanMonth: function (el) { openMaintPlan(el.dataset.month); },
+  // v0.144.0：カレンダーIDがまだの時は、設定のその場所へ案内する
+  maintPlanSetup: function () {
+    confirmDialog('日程の自動作成', '定期保守の日程を自動で作るには、設定の「定期保守の日程（自動作成）」に、予定を入れる Google カレンダーのIDを入れます。\n設定を開きますか？', '設定を開く', false).then(function (yes) {
+      if (!yes) return;
+      go('settings');
+      setTimeout(function () { var el = document.querySelector('[data-g="定期保守の日程（自動作成）"]') || Array.prototype.filter.call(document.querySelectorAll('#main summary, #main h2, #main h3'), function (x) { return /定期保守の日程/.test(x.textContent); })[0]; if (el) { var d = el.closest('details'); if (d) d.open = true; el.scrollIntoView({ block: 'start' }); } }, 400);
+    });
+  },
   maintPlanRegister: function (el) { maintPlanRegister(el); },
   maintPlanAll: function (el) { var tb = document.getElementById('mplanTbl'); if (!tb) return; tb.querySelectorAll('.mpOn').forEach(function (c) { c.checked = !!el.dataset.on; }); maintPlanCount(); },
   recordMaint: function (el) { openForm('maintenance', null, { '顧客ID': el.dataset.id, '種別': S.D.maintKindRegular, lockCustomer: true }); },
