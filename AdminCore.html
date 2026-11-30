@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.150.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -755,7 +755,8 @@ function viewNeed(view, sub) {
 /** あれば出る・なくても画面は出せるグループ（届いたら描き直す） */
 function viewSoft(view, sub) {
   // v0.138.0：スマホの「全ての機器」も、収集ツールの受信日時を読む（読まないと、並びが「機器を直した日時」だけになり、PCと違っていた）
-  if (view === 'customers') return isPhone() ? (pcByCust() ? [] : ['alert', 'diag']) : ['diag'];
+  // v0.150.0：PC の要対応アラートで、ライセンスの期限に割り当てている PC の利用者を出すため、ライセンス（割当）も読む
+  if (view === 'customers') return isPhone() ? (pcByCust() ? [] : ['alert', 'diag']) : ['diag', 'lic'];
   if (view === 'customer') return ['alert', 'diag', 'act', 'rep', 'lic', 'mnt', 'misc'];     // タブの件数・最後の保守などに使う（機器の一覧は、待たずに先に出す）
   if (view === 'devices') return ['diag'];
   return [];

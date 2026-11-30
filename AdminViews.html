@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.149.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.150.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -25,17 +25,22 @@ var NAV_MORE = ['notices', 'makers', 'settings'];
  * v0.149.0：要対応の、どの機器（利用者）のことか。機器・修理・対応のアラートで、その機器の利用者とコンピューター名を出す。
  *   利用者が入っていない機器は「利用者なし」と出す（収集ツールで入った PC は、利用者が空のことが多い）
  */
-function alertDeviceOf(a) {
-  if (!a || !S.D) return null;
-  if (a.targetType === 'device') return IDX.dev[a.targetId] || null;
+/** アラートに関わる機器（ライセンスは、割り当てている機器。いくつもあれば全部） */
+function alertDevicesOf(a) {
+  if (!a || !S.D) return [];
+  if (a.targetType === 'device') return IDX.dev[a.targetId] ? [IDX.dev[a.targetId]] : [];
+  // v0.150.0：ライセンスの期限は、割り当てている PC の利用者を出す
+  if (a.targetType === 'license') return (IDX.alloc[a.targetId] || []).map(function (x) { return IDX.dev[x['機器ID']]; }).filter(function (d) { return d; });
   var rec = a.targetType === 'repair' || a.targetType === 'activity' ? findRecord(a.targetType, a.targetId) : null;
-  return rec && rec['機器ID'] ? IDX.dev[rec['機器ID']] || null : null;
+  return rec && rec['機器ID'] && IDX.dev[rec['機器ID']] ? [IDX.dev[rec['機器ID']]] : [];
 }
+function alertDeviceOf(a) { return alertDevicesOf(a)[0] || null; }
 function alertWhoHtml(a) {
-  var d = alertDeviceOf(a);
+  var list = alertDevicesOf(a), d = list[0];
   if (!d) return '';
   var comp = (IDX.diag[d['機器ID']] || {})['コンピューター名'] || '';
-  return '<span class="awho" title="この機器の利用者">👤 ' + (d['利用者'] ? esc(d['利用者']) : '<span class="sub">利用者なし</span>') + (comp ? '<span class="sub">（' + esc(comp) + '）</span>' : '') + '</span>';
+  return '<span class="awho" title="' + (a.targetType === 'license' ? 'このライセンスを割り当てている PC' : 'この機器の利用者') + '">👤 ' + (d['利用者'] ? esc(d['利用者']) : '<span class="sub">利用者なし</span>') + (comp ? '<span class="sub">（' + esc(comp) + '）</span>' : '') +
+    (list.length > 1 ? '<span class="sub"> ほか' + (list.length - 1) + '台</span>' : '') + '</span>';
 }
 function officeTrialLicenseOf(d) { return (IDX.officeLic && IDX.officeLic[d['機器ID']]) || null; }
 /** 期限の日付から、印の色（間がある：なし・近い：soon・過ぎた：late）と「〜2/28」 */

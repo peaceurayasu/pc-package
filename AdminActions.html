@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.150.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -575,6 +575,8 @@ document.addEventListener('visibilitychange', function () {
   if (hiddenAt && Date.now() - hiddenAt >= AUTO_AWAY_MS && Date.now() - (S.lastRefreshAt || S.loadedAt || 0) >= AUTO_AWAY_MS) setTimeout(function () { autoRefresh(true); }, 800);
   hiddenAt = 0;
 });
+/** 記録を、見るだけの窓（テスト用に止めている時・窓の形が無い種類は、編集の窓）で開く */
+function openRecordView(key, rec) { if (window.__previewOff || !S.D.schema[key]) openForm(key, rec, null); else previewRecord(key, rec); }
 /** 窓の選ぶ欄（ボタンの並び・プルダウン）に値を入れる（v0.140.0） */
 function setFormChoice(form, name, value) {
   var el = form.elements[name];
@@ -997,6 +999,8 @@ var ACT = {
   pAlerts: function () {
     openModal('<header><h2>要対応 <span class="sub">' + pcAlerts().length + '件</span></h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
       '<div class="body" id="pAlertSheetBody">' + pAlertSheetInner() + '</div>', true, true).querySelector('.dialog').classList.add('pasheet');
+    // v0.150.0：ライセンスの期限に、割り当てている PC の利用者を出すため、ライセンスを読む（届いたら一覧を描き直す）
+    if (!S.have.lic && pcAlerts().some(function (a) { return a.targetType === 'license'; })) ensureGroups(['lic']).then(function () { var b = $('pAlertSheetBody'); if (b) b.innerHTML = pAlertSheetInner(); });
   },
   pAlertCat: function (el) { S.pAlertCat = el.dataset.cat || ''; var b = $('pAlertSheetBody'); if (b) b.innerHTML = pAlertSheetInner(); },
   pAlertOpen: function (el) { closeModal(el); ACT.openAlert(el); },
@@ -1865,9 +1869,24 @@ var ACT = {
       ensureGroups([RECORD_GROUP[a.targetType]]).then(function () { if (S.D && S.have[RECORD_GROUP[a.targetType]]) ACT.openAlert(el); });
       return;
     }
-    if (rec) { if (window.__previewOff || !S.D.schema[a.targetType]) openForm(a.targetType, rec, null); else previewRecord(a.targetType, rec); }
+    // v0.150.0：ライセンスの期限は、割り当てている PC を開く（いくつもあれば選ぶ。割り当てが無ければ、ライセンスを開く）
+    if (rec && a.targetType === 'license') {
+      var devs = alertDevicesOf(a);
+      if (devs.length === 1) { openRecordView('device', devs[0]); return; }
+      if (devs.length > 1) {
+        openModal('<header><h2>どの PC を開きますか <span class="sub">' + esc(rec['製品名']) + '</span></h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+          '<div class="body"><div class="sheet-list">' + devs.map(function (d) {
+            var comp = (IDX.diag[d['機器ID']] || {})['コンピューター名'] || '';
+            return '<button type="button" class="btn" data-act="alertOpenDev" data-id="' + esc(d['機器ID']) + '">👤 ' + esc(d['利用者'] || '利用者なし') + (comp ? '（' + esc(comp) + '）' : '') + '　' + esc([d['機種名'], d['シリアル']].filter(function (x) { return x; }).join(' / ')) + '</button>';
+          }).join('') + '<button type="button" class="btn" data-act="alertOpenLic" data-id="' + esc(rec['ライセンスID']) + '">🔑 ライセンスを開く</button></div></div>', true, true);
+        return;
+      }
+    }
+    if (rec) openRecordView(a.targetType, rec);
     else if (a.customerId) { S.creds = null; go('customer', { customerId: a.customerId, sub: 'activities' }); }   // 古くて一覧に読み込んでいない対応は、顧客の画面で見る
   },
+  alertOpenDev: function (el) { var d = IDX.dev[el.dataset.id]; closeModal(el); if (d) openRecordView('device', d); },
+  alertOpenLic: function (el) { var l = IDX.lic[el.dataset.id]; closeModal(el); if (l) openRecordView('license', l); },
   stopRelease: function (el) {
     confirmDialog('配るのをやめる', '収集ツールは、このあと自動で更新しなくなります（入っているツールはそのまま動きます）。', 'やめる', true, '戻る').then(function (yes) {
       if (!yes) return;
