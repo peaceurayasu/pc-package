@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.150.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -575,6 +575,15 @@ document.addEventListener('visibilitychange', function () {
   if (hiddenAt && Date.now() - hiddenAt >= AUTO_AWAY_MS && Date.now() - (S.lastRefreshAt || S.loadedAt || 0) >= AUTO_AWAY_MS) setTimeout(function () { autoRefresh(true); }, 800);
   hiddenAt = 0;
 });
+function officeUncheckNote(form, cb) {
+  var box = cb.closest('.field'), old = box && box.querySelector('.officeoff');
+  if (old) old.remove();
+  if (cb.checked || !box || !form.dataset.id) return;
+  var lic = IDX.officeLic && IDX.officeLic[form.dataset.id];
+  var dev = IDX.dev[form.dataset.id];
+  if (!lic && !(dev && dev['Officeお試し'] === 'はい')) return;
+  box.insertAdjacentHTML('beforeend', '<p class="officeoff">⚠ 保存すると、この PC のために自動で作った Office の切り替えのライセンス' + (lic ? '（期限 ' + esc(lic['有効期限']) + '）' : '') + 'と割当も削除します。</p>');
+}
 /** 記録を、見るだけの窓（テスト用に止めている時・窓の形が無い種類は、編集の窓）で開く */
 function openRecordView(key, rec) { if (window.__previewOff || !S.D.schema[key]) openForm(key, rec, null); else previewRecord(key, rec); }
 /** 窓の選ぶ欄（ボタンの並び・プルダウン）に値を入れる（v0.140.0） */
@@ -2286,7 +2295,11 @@ document.addEventListener('visibilitychange', function () { if (document.visibil
 document.addEventListener('change', function (e) {
   var t = e.target;
   // v0.142.0：チェックで入れる「はい／いいえ」
-  if (t && t.dataset && t.dataset.yn) { var ynf = t.closest('form'); if (ynf && ynf.elements[t.dataset.yn]) ynf.elements[t.dataset.yn].value = t.checked ? 'はい' : 'いいえ'; }
+  if (t && t.dataset && t.dataset.yn) {
+    var ynf = t.closest('form'); if (ynf && ynf.elements[t.dataset.yn]) ynf.elements[t.dataset.yn].value = t.checked ? 'はい' : 'いいえ';
+    // v0.151.0：「Office 付き」を外したら、保存した時に自動のライセンスも消えることを知らせる
+    if (t.dataset.yn === 'Officeお試し' && ynf) officeUncheckNote(ynf, t);
+  }
   if (t && t.dataset && t.dataset.pjmove) { movePj(t.dataset.pjmove, t.value); return; }
   if (t.dataset && (t.dataset.q || t.dataset.permonth || t.dataset.perfrom || t.dataset.perto || t.dataset.layprop)) { onFilter(e); return; }
   if (t.dataset && t.dataset.photofile) { onPhotoFiles(t); return; }

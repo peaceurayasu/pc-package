@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.146.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -2071,12 +2071,12 @@ function submitRecordForm(form, next) {
       render();
       toast(custName(toCust) + 'へ移しています…（このまま操作できます）');
       var movTok = S.token;
-      call('moveDevice', { deviceId: devId, customerId: toCust, data: restChanged ? data : null }, 'nolock').then(function (r) {
+      call('moveDevice', { deviceId: devId, customerId: toCust, data: restChanged ? data : null, officeOff: snapDev['Officeお試し'] === 'はい' && data['Officeお試し'] !== 'はい' }, 'nolock').then(function (r) {
         if (!S.D || S.token !== movTok) return;
         if (movDraft) draftDropId(movDraft);
         applyMovedDevice(fromCust, toCust, r);
         var m = r.moved;
-        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : '') + (r.officeLicense ? '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）' : ''));
+        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : '') + (r.officeLicense ? '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）' : r.officeRemoved && r.officeRemoved.length ? '（Office の切り替えのライセンスも削除しました）' : ''));
         refreshPartSoon('device');
       }).catch(function (e) {
         if (!S.D || S.token !== movTok) return;
@@ -2171,7 +2171,10 @@ function submitRecordForm(form, next) {
   var saveT0 = Date.now();
   var saveTok = S.token;
   // v0.126.0：窓はもう閉じて一覧にも出しているので、返事を待つ間も画面は止めない（「保存中…」で操作できなくなっていた）
-  callSave(SAVE_FN[key], cred ? { data: data, cred: cred } : { data: data }).then(function (r) {
+  var saveParams = cred ? { data: data, cred: cred } : { data: data };
+  // v0.151.0：「Office 付き」のチェックを外した時は、自動で作ったライセンスも消すよう、サーバーに伝える
+  if (key === 'device' && before && before['Officeお試し'] === 'はい' && data['Officeお試し'] !== 'はい') saveParams.officeOff = true;
+  callSave(SAVE_FN[key], saveParams).then(function (r) {
     if (draftId) { draftDropId(draftId); delete S.sending[draftId]; }     // 保存できたので、下書き（保存の途中）は先に消す
     // v0.135.0：「続きから」を使わずに入れ直した時の、同じ記録の古い下書きも消す（新しい記録は、同じ顧客のもの）
     if (S.D && S.token === saveTok) draftDropSameAs(key, before ? id : '', data['顧客ID'] || '', draftId);
@@ -2571,7 +2574,20 @@ document.addEventListener('change', function (e) {
 // v0.126.0：機器を別の顧客へ移した後、手元のデータだけ直す（前は全部を読み直していて、移すたびに待たされた）
 /** v0.146.0：Office 付きのPCで、自動で作ったライセンスを手元に入れる。知らせの文を返す */
 function applyOfficeLicense(r) {
-  if (!r || !r.officeLicense || !S.D) return '';
+  if (!r || !S.D) return '';
+  // v0.151.0：チェックを外して、自動で作ったライセンスを消した
+  if (r.officeRemoved && r.officeRemoved.length) {
+    var gone = {}, goneA = {};
+    r.officeRemoved.forEach(function (x) { gone[x] = true; });
+    (r.officeAllocRemoved || []).forEach(function (x) { goneA[x] = true; });
+    if (Array.isArray(S.D.licenses)) S.D.licenses = S.D.licenses.filter(function (l) { return !gone[l['ライセンスID']]; });
+    if (Array.isArray(S.D.allocations)) S.D.allocations = S.D.allocations.filter(function (a) { return !goneA[a['割当ID']] && !gone[a['ライセンスID']]; });
+    reindex(); S.alertsStale = true;
+    if (typeof refreshPartSoon === 'function') refreshPartSoon('license');
+    return '（Office の切り替えのライセンスも削除しました）';
+  }
+  if (r.officeKept && r.officeKept.length) return '（Office の切り替えのライセンスは、認証情報が付いているので残しました）';
+  if (!r.officeLicense) return '';
   if (Array.isArray(S.D.licenses) && S.have.lic) {
     upsert(S.D.licenses, 'ライセンスID', r.officeLicense);
     if (r.officeAllocation && Array.isArray(S.D.allocations)) upsert(S.D.allocations, '割当ID', r.officeAllocation);

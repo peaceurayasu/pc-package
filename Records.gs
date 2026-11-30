@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.146.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.151.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -619,8 +619,41 @@ function saveDevice(params) {
   return api_(function () {
     const p = params || {};
     if (p.data && typeof p.data === 'object') fillOwnWarranty_(p.data, getSettings_());
-    return saveEntity_('device', p, officeTrialLicense_);
+    return saveEntity_('device', p, officeAfterSave_(p.officeOff === true));
   });
+}
+/** v0.151.0：機器を保存した後の Office の処理。チェックが付いていれば作る、外した（officeOff）なら、自動で作ったものを消す */
+function officeAfterSave_(off) {
+  return function (dev, me) {
+    if (dev && dev['Officeお試し'] === YES) return officeTrialLicense_(dev, me);
+    return off ? removeOfficeTrialLicense_(dev, me) : {};
+  };
+}
+/**
+ * v0.151.0：「Office 付き」のチェックを外した時、その機器のために自動で作ったライセンス（備考の印で見分ける）と、その割当を消す。
+ *   認証情報（シリアルキーなど）を付けてあるライセンスは、消さずに残す。withLock_ の中で呼ばれる
+ */
+function removeOfficeTrialLicense_(dev, me) {
+  if (!dev) return {};
+  const devId = String(dev['機器ID']);
+  const tag = OFFICE_TRIAL_TAG + devId + ']';
+  const lics = readTable_(SHEET_LICENSES).rows.filter(function (l) { return String(l['備考'] || '').indexOf(tag) !== -1; });
+  if (!lics.length) return {};
+  const out = { officeRemoved: [], officeAllocRemoved: [], officeKept: [] };
+  const rows = [];
+  lics.forEach(function (l) {
+    const id = String(l['ライセンスID']);
+    const hasCred = rowsWhere_(SHEET_CREDENTIALS, '対象ID', id).some(function (c) { return c['対象区分'] === 'ライセンス'; });
+    if (hasCred) { out.officeKept.push(id); return; }
+    rowsWhere_(SHEET_ALLOCATIONS, 'ライセンスID', id).forEach(function (a) { rows.push([SHEET_ALLOCATIONS, a._row]); out.officeAllocRemoved.push(String(a['割当ID'])); });
+    rows.push([SHEET_LICENSES, l._row]);
+    out.officeRemoved.push(id);
+    logAudit_('ライセンス削除', id, l['顧客ID'], '', 'Office の切り替え（期限 ' + l['有効期限'] + '）', '機器 ' + devId + ' の「Office 付き」を外したので消した', me ? me.name : '');
+  });
+  // 同じシートは下の行から消す（上から消すと行番号がずれる）
+  rows.sort(function (a, b) { return a[0] === b[0] ? b[1] - a[1] : (a[0] < b[0] ? -1 : 1); })
+    .forEach(function (r) { deleteRecord_(r[0], r[1]); });
+  return out;
 }
 /** 'yyyy-MM-dd' に月を足す（月末を越える日は、その月の最後の日にする） */
 function addMonthsYmd_(ymd, months) {
@@ -1410,9 +1443,10 @@ function moveDevice(params) {
     if (p.data && typeof p.data === 'object') {
       const data = Object.assign({}, p.data, { '機器ID': String(p.deviceId), '顧客ID': String(p.customerId) });
       fillOwnWarranty_(data, getSettings_());
-      const saved = saveEntity_('device', { token: p.token, data: data }, officeTrialLicense_);
+      const saved = saveEntity_('device', { token: p.token, data: data }, officeAfterSave_(p.officeOff === true));
       res.record = saved.record;
       if (saved.officeLicense) { res.officeLicense = saved.officeLicense; res.officeAllocation = saved.officeAllocation; }
+      if (saved.officeRemoved) { res.officeRemoved = saved.officeRemoved; res.officeAllocRemoved = saved.officeAllocRemoved; res.officeKept = saved.officeKept; }
     }
     res.warm = SHEET_DEVICES;
     return res;

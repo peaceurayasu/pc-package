@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.149.0"; }
+:root { --file-version: "@file-version 0.151.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -808,6 +808,7 @@ tr:has(.pill.stale) > td { background: #fffaf0; }
 tr:has(.pill.stale) > td:first-child { box-shadow: inset 4px 0 0 #e0a63a; }
 .plist button:has(.pill.stale) { box-shadow: inset 4px 0 0 #e0a63a; background: #fffaf0; }
 .workbtns { display: flex; gap: 8px; margin-top: 6px; }
+.officeoff { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 12px; line-height: 1.6; }
 .pill.officetag { background: #e8f0fe; color: #1a4fa0; border: 1px solid #b6cdf5; font-weight: 600; white-space: nowrap; }
 .pill.officetag.soon { background: #fff1d6; color: #8a5a00; border-color: #f0c674; }
 .pill.officetag.late { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }

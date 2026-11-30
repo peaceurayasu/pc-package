@@ -469,3 +469,36 @@ test('Office 付きのPC：キッティング日から3か月後を期限にし�
     assert.equal(saved.lic.length, 1);
   } finally { Object.keys(keep).forEach((k) => { g[k] = keep[k]; }); }
 });
+
+test('Office 付きを外した時：自動で作ったライセンスと割当を消す（認証情報が付いたものは残す）', () => {
+  const g = G.$global;
+  const keep = {};
+  ['readTable_', 'rowsWhere_', 'deleteRecord_', 'logAudit_'].forEach((k) => { keep[k] = g[k]; });
+  const lic = [
+    { _row: 5, 'ライセンスID': 'L5', '顧客ID': 'C1', '有効期限': '2027-02-28', '備考': 'x[Office切替:D1]' },
+    { _row: 7, 'ライセンスID': 'L7', '顧客ID': 'C1', '有効期限': '2027-03-31', '備考': '[Office切替:D1]' },
+    { _row: 9, 'ライセンスID': 'L9', '顧客ID': 'C1', '有効期限': '2027-03-31', '備考': '[Office切替:D2]' }
+  ];
+  const deleted = [];
+  g.readTable_ = (s) => ({ rows: s === G.SHEET_LICENSES ? lic : [] });
+  g.rowsWhere_ = (s, col, v) => {
+    if (s === G.SHEET_ALLOCATIONS) return v === 'L5' ? [{ _row: 3, '割当ID': 'LA3' }, { _row: 8, '割当ID': 'LA8' }] : [];
+    if (s === G.SHEET_CREDENTIALS) return v === 'L7' ? [{ '対象区分': 'ライセンス' }] : [];
+    return [];
+  };
+  g.deleteRecord_ = (s, r) => deleted.push([s, r]);
+  g.logAudit_ = () => {};
+  try {
+    const r = plain(G.removeOfficeTrialLicense_({ '機器ID': 'D1' }, { name: '管理者' }));
+    assert.deepEqual(r.officeRemoved, ['L5']);
+    assert.deepEqual(r.officeAllocRemoved, ['LA3', 'LA8']);
+    assert.deepEqual(r.officeKept, ['L7']);
+    // 同じシートは下の行から消す
+    const allocDel = deleted.filter((x) => x[0] === G.SHEET_ALLOCATIONS).map((x) => x[1]);
+    assert.deepEqual(allocDel, [8, 3]);
+    assert.ok(deleted.some((x) => x[0] === G.SHEET_LICENSES && x[1] === 5));
+    assert.ok(!deleted.some((x) => x[0] === G.SHEET_LICENSES && x[1] === 9));      // ほかの機器のものは消さない
+    // チェックが付いている・外していない時は何もしない
+    assert.deepEqual(plain(G.officeAfterSave_(false)({ '機器ID': 'D1', 'Officeお試し': 'いいえ' })), {});
+  } finally { Object.keys(keep).forEach((k) => { g[k] = keep[k]; }); }
+});
