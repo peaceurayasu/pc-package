@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -46,7 +46,7 @@ var P_ROWS = {
   cust: function (st) {
     var t = st.q.trim();
     return S.D.customers.filter(function (c) { return c['状態'] !== '無効' || t; })
-      .filter(function (c) { return !t || textMatch(t, [c['顧客名'], c['ふりがな'], c['顧客ID'], c['先方担当者'], c['電話']]); })
+      .filter(function (c) { return !t || textMatch(t, [c['顧客名'], c['ふりがな'], c['顧客ID'], c['先方担当者'], c['電話'], IDX.office[c['顧客ID']] ? 'Officeお試し office オフィス' : '']); })
       .sort(function (a, b) { return cmp(a['ふりがな'] || a['顧客名'], b['ふりがな'] || b['顧客名']); });
   },
   dev: function (st) {
@@ -86,7 +86,7 @@ var P_CARD = {
   cust: function (c) {
     var id = c['顧客ID'], al = IDX.alertCount[id] || 0;
     return pCard('openCustomer', id,
-      (c['保守契約'] && c['保守契約'] !== 'なし' ? pill(c['保守契約'], 'brand') : '') + (al ? pill('要対応 ' + al, 'danger') : '') + (c['状態'] === '無効' ? pill('無効') : ''),
+      (c['保守契約'] && c['保守契約'] !== 'なし' ? pill(c['保守契約'], 'brand') : '') + (al ? pill('要対応 ' + al, 'danger') : '') + (c['状態'] === '無効' ? pill('無効') : '') + officeCustTagHtml(id),
       c['顧客名'], ['PC ' + (IDX.devCount[id] || 0) + '台', IDX.lastMaint[id] ? '前回の保守 ' + IDX.lastMaint[id] : '', c['電話']].filter(function (x) { return x; }).join('・'), '', memoText(c));
   },
   dev: function (d) {
@@ -792,7 +792,7 @@ function custTableHtml(shown, urgent) {
   var cols = [
     { label: '顧客', cls: 'cname', key: function (c) { return c['ふりがな'] || c['顧客名']; }, html: function (c) { return '<b>' + esc(c['顧客名']) + '</b>' + (c['ふりがな'] ? '<span class="minor">' + esc(c['ふりがな']) + '</span>' : ''); } },
     { label: '契約', cls: 'nowrap', key: function (c) { return c['保守契約'] || ''; }, html: function (c) { return contractPill(c['保守契約']) + (c['状態'] === '停止' ? ' ' + pill('停止') : ''); } },
-    { label: 'PC（使用中）', cls: 'num', key: function (c) { return IDX.devCount[c['顧客ID']] || 0; }, html: function (c) { return (IDX.devCount[c['顧客ID']] || 0) + '台'; } },
+    { label: 'PC（使用中）', cls: 'num', key: function (c) { return IDX.devCount[c['顧客ID']] || 0; }, html: function (c) { return (IDX.devCount[c['顧客ID']] || 0) + '台' + officeCustTagHtml(c['顧客ID']); } },
     { label: '未完了の対応', cls: 'num', key: function (c) { return (IDX.openAct || {})[c['顧客ID']] || 0; }, html: function (c) { var n = (IDX.openAct || {})[c['顧客ID']] || 0; return n ? pill(n + '件', 'warn') : DASH; } },
     { label: '要対応', cls: 'nowrap', key: function (c) { return IDX.alertCount[c['顧客ID']] || 0; }, html: function (c) {
       if (!S.ready) return '<span class="sub">…</span>';
@@ -811,7 +811,7 @@ function custMatch(c, skip) {
   if (state !== 'all' && c['状態'] !== state) return false;
   if (skip !== 'contract' && contract && (c['保守契約'] || '（未設定）') !== contract) return false;
   if (skip !== 'region' && region && (c['地域'] || '（未設定）') !== region) return false;
-  return textMatch(q('cust.text'), [c['顧客名'], c['ふりがな'], c['住所'], c['先方担当者'], c['顧客ID']]);
+  return textMatch(q('cust.text'), [c['顧客名'], c['ふりがな'], c['住所'], c['先方担当者'], c['顧客ID'], IDX.office[c['顧客ID']] ? 'Officeお試し office オフィス' : '']);
 }
 /**
  * 契約・地域のチップ。件数は、他の絞り込みを掛けた後の数にする
@@ -912,7 +912,7 @@ LISTS.customers = function () {
     var alert = !S.ready ? '<span class="sub">…</span>' : n ? pill('要対応 ' + n + '件', u ? 'danger' : 'warn') + (u ? '<span class="minor">急ぎ ' + u + '</span>' : '') : '';
     var meta = [c['地域'], c['電話']].filter(function (x) { return x; });
     return '<div' + attr + '><div class="cc-name"><b>' + esc(c['顧客名']) + '</b>' + (c['ふりがな'] ? '<span class="minor">' + esc(c['ふりがな']) + '</span>' : '') + '</div>' +
-      '<div class="cc-tags">' + contractPill(c['保守契約']) + (c['状態'] === '停止' ? ' ' + pill('停止') : '') + ' <span class="cc-dev" title="使用中のPC（ノート・デスクトップなど）の台数">PC ' + (IDX.devCount[id] || 0) + '台</span></div>' +
+      '<div class="cc-tags">' + contractPill(c['保守契約']) + (c['状態'] === '停止' ? ' ' + pill('停止') : '') + ' <span class="cc-dev" title="使用中のPC（ノート・デスクトップなど）の台数">PC ' + (IDX.devCount[id] || 0) + '台</span>' + officeCustTagHtml(id) + '</div>' +
       (alert ? '<div class="cc-alert">' + alert + '</div>' : '') +
       (meta.length ? '<div class="cc-meta">' + esc(meta.join('・')) + '</div>' : '') + '</div>';
   });

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -21,18 +21,25 @@ var NAV_MORE = ['notices', 'makers', 'settings'];
  * v0.147.0：「Office 付き（3か月お試し後に永続版へ）」の機器に付ける印。切り替えの期限が近い・過ぎたら色を変える。
  *   切り替えが済んだ（自動で作ったライセンスを「不使用」にした）ら出さない
  */
-function officeTrialLicenseOf(d) {
-  var tag = '[Office切替:' + d['機器ID'] + ']';
-  return (S.D.licenses || []).filter(function (l) { return String(l['備考'] || '').indexOf(tag) !== -1; })[0] || null;
+function officeTrialLicenseOf(d) { return (IDX.officeLic && IDX.officeLic[d['機器ID']]) || null; }
+/** 期限の日付から、印の色（間がある：なし・近い：soon・過ぎた：late）と「〜2/28」 */
+function officeDueParts(due) {
+  var days = due ? daysUntil(due) : null;
+  return { days: days, tone: days === null ? '' : days < 0 ? ' late' : days <= (S.D.licenseWarnDays || 30) ? ' soon' : '', md: due ? Number(due.slice(5, 7)) + '/' + Number(due.slice(8, 10)) : '' };
+}
+/** v0.148.0：顧客のカード・表・検索の一覧に出す印（Office お試し中の台数と、いちばん近い期限） */
+function officeCustTagHtml(cid) {
+  var o = IDX.office && IDX.office[cid];
+  if (!o || !o.n) return '';
+  var p = officeDueParts(o.due);
+  return ' <span class="pill officetag' + p.tone + '" title="Office お試し中のPC ' + o.n + '台' + (o.due ? '。いちばん近い切り替えの期限 ' + o.due : '') + '">💼 Officeお試し' + (o.n > 1 ? ' ' + o.n + '台' : '') + (p.md ? ' 〜' + p.md : '') + '</span>';
 }
 function officeTagHtml(d) {
   if (!d || d['Officeお試し'] !== 'はい') return '';
   var lic = officeTrialLicenseOf(d);
   if (lic && lic['不使用'] === 'はい') return '';
   var due = lic ? String(lic['有効期限'] || '') : '';
-  var days = due ? daysUntil(due) : null;
-  var tone = days === null ? '' : days < 0 ? ' late' : days <= (S.D.licenseWarnDays || 30) ? ' soon' : '';
-  var md = due ? Number(due.slice(5, 7)) + '/' + Number(due.slice(8, 10)) : '';
+  var dp = officeDueParts(due), days = dp.days, tone = dp.tone, md = dp.md;
   var tip = 'Office お試し中（Microsoft 365 を3か月使ってから永続版へ切り替え）' + (due ? '。切り替えの期限 ' + due + (days !== null && days < 0 ? '（過ぎています）' : days !== null ? '（あと' + days + '日）' : '') : '');
   return ' <span class="pill officetag' + tone + '" title="' + esc(tip) + '">💼 Officeお試し' + (md ? ' 〜' + md : '') + '</span>';
 }
@@ -759,7 +766,7 @@ function foundHtml() {
     return textMatch(text, [officeTagHtml(d) ? 'Officeお試し office オフィス' : '', d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
   return '<section class="panel" id="foundPanel"><h2><span class="grow">機器の検索結果 ' + rows.length + '台</span><button type="button" class="btn small" data-act="clearFind">閉じる</button></h2>' +
-    tableHtml('found', [COL.devCustomer, COL.devUser, COL.devModel, COL.devSerial, COL.devPlace, COL.devState], rows.slice(0, 50),
+    tableHtml('found', [COL.devCustomer, COL.devUser, COL.devModel, COL.devKind, COL.devSerial, COL.devPlace, COL.devState], rows.slice(0, 50),
       { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: '当てはまる機器がありません。' }) +
     (rows.length > 50 ? '<p class="more">' + rows.length + '台のうち、先頭の50台を出しています。言葉を足して絞り込んでください。</p>' : '') + '</section>';
 }
@@ -855,7 +862,7 @@ function homeHitsHtml() {
   var html = '<div class="hits" id="homeDevHits"><div class="cap">機器 ' + devs.length + '台' + (devs.length > 20 ? '（先頭の20台。言葉を足すと絞れます）' : '') + '</div>' +
     devs.slice(0, 20).map(function (d) {
       return '<button type="button" data-act="editRecord:device" data-id="' + esc(d['機器ID']) + '"><b>' + esc([d['利用者'], d['機種名']].filter(function (x) { return x; }).join(' / ') || d['機器ID']) + '</b>' +
-        '<span>' + esc([custName(d['顧客ID']), d['種類'], d['設置場所'], d['シリアル'], d['状況'] !== '使用中' ? d['状況'] : ''].filter(function (x) { return x; }).join('・')) + '</span></button>';
+        '<span>' + esc([custName(d['顧客ID']), d['種類'], d['設置場所'], d['シリアル'], d['状況'] !== '使用中' ? d['状況'] : ''].filter(function (x) { return x; }).join('・')) + officeTagHtml(d) + '</span></button>';
     }).join('') + '</div>';
   if (!S.have.lic) {
     html += '<p class="note" id="homeLicWait">' + (S.restFailed ? 'ライセンスを読み込めませんでした。<button type="button" class="btn small" data-act="retryRest">もう一度読み込む</button>' : 'ライセンスを読み込んでいます…') + '</p>';

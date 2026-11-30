@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -179,14 +179,28 @@ function isOpenRepair(r) { return r['ステータス'] !== S.D.repairDone; }
 
 function reindex() {
   var D = S.D;
-  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
+  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, officeLic: {}, office: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
   D.customers.forEach(function (c) { IDX.cust[c['顧客ID']] = c; });
   D.devices.forEach(function (d) {
     IDX.dev[d['機器ID']] = d;
     // v0.147.0：顧客のカード・表の台数は、使用中のPC（ノート・デスクトップなど）だけを数える（プリンター・未使用・廃棄は数えない）
     if (d['状況'] === '使用中' && !d._pending && MM_PC_KIND.test(String(d['種類'] || ''))) IDX.devCount[d['顧客ID']] = (IDX.devCount[d['顧客ID']] || 0) + 1;
   });
-  D.licenses.forEach(function (l) { IDX.lic[l['ライセンスID']] = l; });
+  D.licenses.forEach(function (l) {
+    IDX.lic[l['ライセンスID']] = l;
+    var om = /\[Office切替:([^\]]+)\]/.exec(String(l['備考'] || ''));      // v0.148.0：Office 切り替えのライセンス（機器ID → ライセンス）
+    if (om) IDX.officeLic[om[1]] = l;
+  });
+  // v0.148.0：顧客ごとの「Office お試し中」の台数と、いちばん近い切り替えの期限
+  D.devices.forEach(function (d) {
+    if (d['Officeお試し'] !== 'はい' || d['状況'] === '廃棄' || d._pending) return;
+    var ol = IDX.officeLic[d['機器ID']];
+    if (ol && ol['不使用'] === 'はい') return;
+    var o = IDX.office[d['顧客ID']] = IDX.office[d['顧客ID']] || { n: 0, due: '' };
+    o.n++;
+    var due = ol ? String(ol['有効期限'] || '') : '';
+    if (due && (!o.due || due < o.due)) o.due = due;
+  });
   D.activities.forEach(function (a) { if (isOpenActivity(a)) IDX.openAct[a['顧客ID']] = (IDX.openAct[a['顧客ID']] || 0) + 1; });
   D.allocations.forEach(function (a) { (IDX.alloc[a['ライセンスID']] = IDX.alloc[a['ライセンスID']] || []).push(a); });
   (D.diagnostics || []).forEach(function (g) { IDX.diag[g['機器ID']] = g; });
