@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.146.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1304,6 +1304,7 @@ function chipChoices(f, value) {
   return list && list.length && list.length <= 8 ? list : null;
 }
 
+var TRANSLATE_FIELD_KEYS = { activity: 1, repair: 1, maintenance: 1, memo: 1 };      // サーバーの TRANSLATE_KEYS と同じ
 function fieldHtml(key, f, value, ctx) {
   var id = 'f' + ctx.seq + '_' + ctx.i;
   var name = esc(f.name);
@@ -1402,7 +1403,10 @@ function fieldHtml(key, f, value, ctx) {
   var mark = f.required ? '<span class="req">必須</span>' : '';
   var fhint = f.hint ? '<small class="fhint">' + esc(f.hint) + '</small>' : '';   // v0.122.0：項目名の下の小さな説明
   var tag = group ? '<span class="lab">' + esc(label) + mark + fhint + '</span>' : '<label for="' + id + '">' + esc(label) + mark + fhint + '</label>';
-  return '<div class="field' + (wide ? ' wide' : '') + '" data-field="' + name + '">' + tag + input + hint + '</div>';
+  // v0.146.0：韓国語を訳す欄には、小さく説明を出す（訳すのはハングルの所だけ）
+  var trNote = TRANSLATE_FIELD_KEYS[key] && (f.type === 'longtext' || f.name === '件名') && S.D.settings && S.D.settings['韓国語を日本語に訳す'] !== 'いいえ'
+    ? '<small class="trnote">🌐 韓国語（ハングル）の所だけ、保存の時に日本語に訳します。日本語・英数字はそのまま' + (f.type === 'longtext' ? '（原文は下に残ります）' : '') + '</small>' : '';
+  return '<div class="field' + (wide ? ' wide' : '') + '" data-field="' + name + '">' + tag + input + hint + trNote + '</div>';
 }
 /** 製品マスターの候補（設定の「選択肢」の値と、今入っている製品名）。入力欄に添える。候補にないものも、そのまま入れられる（v0.103.0） */
 function masterListHtml(listId, f) {
@@ -2055,6 +2059,7 @@ function submitRecordForm(form, next) {
       ['activities', 'repairs', 'maintenances'].forEach(function (n) {
         (S.D[n] || []).forEach(function (x) { if (x['機器ID'] === devId && x['顧客ID'] === fromCust) { moved.push(x); x['顧客ID'] = toCust; } });
       });
+      (S.D.licenses || []).forEach(function (l) { if (String(l['備考'] || '').indexOf('[Office切替:' + devId + ']') !== -1 && l['顧客ID'] === fromCust) { moved.push(l); l['顧客ID'] = toCust; } });      // v0.146.0
       Object.keys(data).forEach(function (k) { if (k !== 'lockCustomer') origDev[k] = data[k]; });
       origDev['顧客ID'] = toCust;
       if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; }
@@ -2071,7 +2076,7 @@ function submitRecordForm(form, next) {
         if (movDraft) draftDropId(movDraft);
         applyMovedDevice(fromCust, toCust, r);
         var m = r.moved;
-        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : ''));
+        toast(custName(toCust) + 'へ移しました' + (m.activities.length + m.repairs.length + m.maintenances.length ? '（対応' + m.activities.length + '・修理' + m.repairs.length + '・保守' + m.maintenances.length + '件も一緒に）' : '') + (r.officeLicense ? '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）' : ''));
         refreshPartSoon('device');
       }).catch(function (e) {
         if (!S.D || S.token !== movTok) return;
@@ -2178,7 +2183,8 @@ function submitRecordForm(form, next) {
     if (key === 'activity') S.actRange = {};
     reindex();
     S.alertsStale = true;
-    toast((r.created ? schema.label + 'を追加しました' : '保存しました') + (r.translated && r.translated.length ? '（韓国語を日本語に訳しました。原文も残しています）' : ''));
+    var officeNote = applyOfficeLicense(r);
+    toast((r.created ? schema.label + 'を追加しました' : '保存しました') + (r.translated && r.translated.length ? '（韓国語を日本語に訳しました。原文も残しています）' : '') + officeNote);
     if (draftId) { draftDropId(draftId); delete S.sending[draftId]; setTimeout(function () { draftDropId(draftId); if (S.D && $('draftBar')) softRender(); }, 1200); }
     S.savedAt[key + ':' + r.record[idField]] = Date.now();
     noteSaved(key, r.record);
@@ -2563,9 +2569,23 @@ document.addEventListener('change', function (e) {
 });
 
 // v0.126.0：機器を別の顧客へ移した後、手元のデータだけ直す（前は全部を読み直していて、移すたびに待たされた）
+/** v0.146.0：Office 付きのPCで、自動で作ったライセンスを手元に入れる。知らせの文を返す */
+function applyOfficeLicense(r) {
+  if (!r || !r.officeLicense || !S.D) return '';
+  if (Array.isArray(S.D.licenses) && S.have.lic) {
+    upsert(S.D.licenses, 'ライセンスID', r.officeLicense);
+    if (r.officeAllocation && Array.isArray(S.D.allocations)) upsert(S.D.allocations, '割当ID', r.officeAllocation);
+    reindex();
+  }
+  if (typeof refreshPartSoon === 'function') refreshPartSoon('license');
+  return '（Office の切り替え期限 ' + r.officeLicense['有効期限'] + ' をライセンスに登録しました）';
+}
 function applyMovedDevice(fromCust, toCust, r) {
   if (!S.D || !r) return;
   upsert(S.D.devices, '機器ID', r.record);
+  // v0.146.0：Office 切り替えのライセンスも、機器と一緒に移る
+  ((r.moved && r.moved.licenses) || []).forEach(function (id) { var l = findRecord('license', id); if (l) l['顧客ID'] = toCust; });
+  if (r.officeLicense) applyOfficeLicense(r);
   var setCust = function (list, idf, ids) {
     if (!list || !ids || !ids.length) return;
     var want = {}; ids.forEach(function (x) { want[x] = true; });

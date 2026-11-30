@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.145.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.146.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.145.0';
+const APP_VERSION = '0.146.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -18,19 +18,19 @@ const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
   'AdminActions.html': '0.144.0',
   'AdminCore.html': '0.142.0',
-  'AdminCss.html': '0.145.0',
+  'AdminCss.html': '0.146.0',
   'AdminMobile.html': '0.145.0',
-  'AdminModals.html': '0.144.0',
+  'AdminModals.html': '0.146.0',
   'AdminViews.html': '0.142.0',
   'Alerts.gs': '0.142.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.142.0',
-  'Config.gs': '0.145.0',
+  'Config.gs': '0.146.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.140.0',
   'Portal.html': '0.141.0',
   'Receiver.gs': '0.138.0',
-  'Records.gs': '0.143.0',
+  'Records.gs': '0.146.0',
   'Setup.gs': '0.138.0'
 };
 const APP_NAME = '管理システム';
@@ -96,8 +96,13 @@ SCHEMA[SHEET_DEVICES] = [
   ['シリアル', 'text'], ['購入日', 'date'], ['購入元', 'text'], ['保証期限', 'date'], ['備考', 'text'],
   ['登録日時', 'datetime'], ['更新日時', 'datetime'],
   ['ESET', 'date'],       // v0.99.1：ESET の期限（前から手で足してあったシートの列を、画面から直せるようにした）
-  ['ひとこと', 'text']      // v0.103.0：一覧にカーソルを当てると吹き出しで出る短いメモ（200文字まで）
+  ['ひとこと', 'text'],      // v0.103.0：一覧にカーソルを当てると吹き出しで出る短いメモ（200文字まで）
+  ['Officeお試し', 'text']   // v0.146.0：Office 付きのPC（お試しの Microsoft 365 を3か月使ってから、永続版へ切り替える）
 ];
+// v0.146.0：Office 付きのPC。チェックすると、キッティング日から3か月後を期限にしたライセンスを自動で作る
+const OFFICE_TRIAL_MONTHS = 3;
+const OFFICE_TRIAL_PRODUCT = 'Office 永続版への切り替え（Microsoft 365 お試し）';
+const OFFICE_TRIAL_TAG = '[Office切替:';      // ライセンスの備考に「[Office切替:D00001]」と入れて、どの機器のものか見分ける
 // 収集ツール（PCInfoTool）が送ってくる最新の値。1機器1行。手入力の台帳（機器シート）とは分けて持つ
 SCHEMA[SHEET_DIAGNOSTICS] = [
   ['機器ID', 'text'], ['受信日時', 'datetime'], ['シリアル', 'text'], ['メーカー（取得値）', 'text'], ['機種名（取得値）', 'text'],
@@ -635,7 +640,8 @@ const ENTITIES = {
       { name: '状況', type: 'option', category: '機器の状況', required: true, def: '使用中', chips: true },
       { name: '部署', type: 'text', max: 100 },
       { name: 'ふりがな', type: 'text', max: 60 },
-      { name: '購入日', type: 'date', label: 'キッティング日／購入日', hint: '購入元が自社（EN・GROW）ならキッティング日' },     // 画面の名前だけ変える（シートの列は「購入日」のまま。v0.113.0・v0.122.0）
+      { name: '購入日', type: 'date', label: 'キッティング日／購入日', hint: '購入元が自社（EN・GROW）ならキッティング日' },
+      { name: 'Officeお試し', type: 'yesno', def: NO, check: true, quick: true, label: 'Office 付き（3か月お試し後に永続版へ）', hint: 'チェックして保存すると、キッティング日（空なら今日）から3か月後を期限にしたライセンスを作ります。期限が近づくと要対応に出ます' },     // 画面の名前だけ変える（シートの列は「購入日」のまま。v0.113.0・v0.122.0）
       { name: '購入元', type: 'option', category: '購入元' },
       { name: '保証期限', type: 'date', hint: '購入元が自社で空なら、キッティング日から1年で自動で入ります（延長保証の時は入れてください）' },
       { name: 'ESET', type: 'date' },
