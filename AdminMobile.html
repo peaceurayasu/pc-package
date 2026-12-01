@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.149.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.152.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -986,7 +986,7 @@ VIEWS.customer = function () {
       '<div class="pad yropts"><div class="yrshow"><b>載せるもの：</b>' +
         '<label class="chk"><input type="checkbox" class="yrShow" data-k="value"' + (yrOn(c, 'value') ? ' checked' : '') + '> 保守契約がなかったら（金額）</label>' +
         '<label class="chk"><input type="checkbox" class="yrShow" data-k="sec"' + (yrOn(c, 'sec') ? ' checked' : '') + '> セキュリティの状況</label></div>' +
-        '<label class="chk"><input type="checkbox" id="yrShowBody"' + (S.yrOpt && S.yrOpt.body === true ? ' checked' : '') + '> 主な対応・主な修理に「内容」を全て載せる（外すと1行目だけ）</label>' +
+        '<label class="chk"><input type="checkbox" id="yrShowBody"' + (S.yrOpt && S.yrOpt.body === true ? ' checked' : '') + '> 対応・修理・交換に「内容」を全て載せる（外すと1行目だけ）</label>' +
         yrPickBoxHtml(c, 'a', acts) + yrPickBoxHtml(c, 'r', reps) +
       '<label class="fl">担当者からのひとこと（報告書の最後に載ります。保存はしません）<textarea id="yrMsg" rows="3" data-nolink="1" placeholder="例：この1年、大きなトラブルなく運用できました。来年度は古くなったPC 3台の入れ替えをご提案します。">' + esc(S.yrOpt ? S.yrOpt.msg : '') + '</textarea></label></div>' +
       '<div class="pad" id="yearBox">' + yearBoxHtml(c, acts, reps, mnts) + '</div>';
@@ -1097,8 +1097,8 @@ function yearHtml(c, acts, reps, mnts, opt) {
 function custActsFor(id) { return S.custActs[id] || S.D.activities.filter(function (a) { return a['顧客ID'] === id; }); }
 // v0.121.0／v0.124.0：主な対応・主な修理は、1年の一覧から選ぶ（はじめは新しい8件）。k: 'a'＝対応、'r'＝修理
 var YR_KIND = {
-  a: { id: '対応ID', type: '対応種別', label: '主な対応', none: 'この1年の対応はありません。' },
-  r: { id: '修理ID', type: '種別', label: '主な修理・交換', none: 'この1年の修理・交換はありません。' }
+  a: { id: '対応ID', type: '対応種別', label: '対応', none: 'この1年の対応はありません。' },
+  r: { id: '修理ID', type: '種別', label: '修理・交換', none: 'この1年の修理・交換はありません。' }
 };
 // v0.125.0：「載せるもの」の初めの状態。どちらもオフ。ただし保守契約が無い顧客は、金額（保守契約がなかったら）をオン
 function yrRepMeta(r) {
@@ -1304,7 +1304,8 @@ function yearReportHtml(c, acts, reps, mnts) {
   var pk = yrPicked(c, acts);
   var picks = yrYearActs(acts).filter(function (a) { return pk[a['対応ID']]; });
   if (picks.length) {
-    html += '<section class="yr-sec"><h2>主な対応</h2><table class="yr-tbl"><tbody>' + picks.map(function (a) {
+    // v0.152.0：見出しから「主な」を外し、行ごとに区切り線を入れる（yr-items）
+    html += '<section class="yr-sec"><h2>対応</h2><table class="yr-tbl yr-items"><tbody>' + picks.map(function (a) {
       var line = yrLine(a), full = S.yrOpt.body === true;
       return '<tr><td class="nw">' + esc(ymd(a['受付日'])) + '</td><td class="nw">' + esc(a['対応種別'] || '') + (a['インシデント種別'] ? '<br><small>' + esc(a['インシデント種別']) + '</small>' : '') + '</td><td' + (full ? ' class="yr-full"' : '') + '>' + (full ? esc(yrFull(a)).replace(/\n/g, '<br>') : esc(line)) + '</td></tr>';
     }).join('') + '</tbody></table></section>';
@@ -1313,7 +1314,7 @@ function yearReportHtml(c, acts, reps, mnts) {
   var pkR = yrPickedFor(c, 'r', reps);
   var picksR = yrYearList(reps).filter(function (r) { return pkR[r['修理ID']]; });
   if (picksR.length) {
-    html += '<section class="yr-sec"><h2>主な修理・交換</h2><table class="yr-tbl"><tbody>' + picksR.map(function (r) {
+    html += '<section class="yr-sec"><h2>修理・交換</h2><table class="yr-tbl yr-items"><tbody>' + picksR.map(function (r) {
       var full = S.yrOpt.body === true, st = r['完了日'] ? '完了' : (r['ステータス'] || '');
       return '<tr><td class="nw">' + esc(ymd(r['受付日'])) + '</td><td class="nw">' + esc(r['種別'] || '') + (st ? '<br><small>' + esc(st) + '</small>' : '') + '</td><td' + (full ? ' class="yr-full"' : '') + '>' + (full ? esc(yrFull(r)).replace(/\n/g, '<br>') : esc(yrLine(r))) + yrRepMeta(r) + '</td></tr>';
     }).join('') + '</tbody></table></section>';

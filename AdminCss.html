@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.151.0"; }
+:root { --file-version: "@file-version 0.152.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1181,6 +1181,13 @@ tbody tr:hover td { background: rgba(217,167,59,.10); }
 .yr-tbl.yr-list th { text-align: left; font-size: 11.5px; color: #5b6876; font-weight: 600; border-bottom: 1px solid #dde3ea; padding: 3px 6px; }
 .fhint { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 1px; }
 .yr-tbl td.yr-full { line-height: 1.6; white-space: normal; }
+/* v0.152.0：対応・修理・交換の一覧は、1件ずつ区切り線ではっきり分ける（印刷でも） */
+.yr-tbl.yr-items { border-top: 2px solid #9aa6b2; border-bottom: 2px solid #9aa6b2; }
+.yr-tbl.yr-items td { border-bottom: 1px solid #b9c3cd; padding: 8px 8px; }
+.yr-tbl.yr-items tr:last-child td { border-bottom: 0; }
+.yr-tbl.yr-items tr:nth-child(even) td { background: #f6f8fa; }
+.yr-tbl.yr-items td.nw:first-child { font-variant-numeric: tabular-nums; }
+@media print { #printArea .yr-report .yr-tbl.yr-items tr:nth-child(even) td { background: #f6f8fa; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .yr-kpi.warn { background: #fff4e5; }
 .yr-kpi.warn b { color: #b4561b; }
 .yr-val tr.sum td { border-top: 2px solid #1f5fa8; font-weight: 600; }
