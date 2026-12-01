@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.152.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.153.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.152.0';
+const APP_VERSION = '0.153.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -25,7 +25,7 @@ const FILE_MANIFEST = {
   'Alerts.gs': '0.142.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.142.0',
-  'Config.gs': '0.152.0',
+  'Config.gs': '0.153.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.140.0',
   'Portal.html': '0.141.0',
@@ -414,7 +414,7 @@ const OPTION_DEFAULTS = {
   'ライセンス製品': ['Microsoft 365 Business Basic', 'Microsoft 365 Business Standard', 'Microsoft 365 Apps for business', 'Microsoft Office Home & Business', 'Windows 11 Pro', 'Adobe Acrobat', 'ESET', 'Google Workspace', 'その他'],
   '受付方法': ['電話', 'メール', '訪問時', 'その他'],
   '対応種別': ['訪問', 'リモート', '電話', 'あいさつ'],
-  'インシデント種別': ['設定依頼', '障害', '相談', 'その他'],
+  'インシデント種別': ['設定依頼', '障害', '相談', 'ソフト対応', 'その他'],      // v0.153.0：「ソフト対応」を足した（新しく初期設定する時の最初の値。今の画面には、設定の「選択肢」で足す）
   '修理種別': ['修理', '設定', 'データ復旧'],
   '保守種別': ['定期保守', 'スポット保守', 'その他'],
   '地域': [],
