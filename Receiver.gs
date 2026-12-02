@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.138.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -952,4 +952,126 @@ function authorizeRss() {
   }
   console.log(msg);
   try { SpreadsheetApp.getUi().alert(msg); } catch (e) { /* エディタやウェブからは画面が使えない。ログだけ */ }
+}
+
+// ---------------------------------------------------------------------------
+// 機器の健康スコア（v0.147.0）
+//   収集ツールが送ってきた最新の値から、0〜100点と3段階（良好・注意・要対応）を出す。
+//   100点から、見つかった問題の分を引く。届いていない項目（古いツールなど）は引かない。
+//   「要対応」が1つでもあれば、点数にかかわらず全体も「要対応」にする（壊れかけのディスクを見落とさない）。
+//   戻り値：{ s: 点数, l: 'good'|'warn'|'bad', c: [調べた項目], i: [[項目, 'warn'|'bad'|'info', 説明]] }
+//   項目：disk（ディスクの状態）cap（空き容量）diskev（ディスクの異常イベント）crash（ブルースクリーン）
+//         event（イベントログ）av（ウイルス対策）bitlocker wu（Windows Update）battery uptime
+// ---------------------------------------------------------------------------
+const HEALTH_GOOD_MIN = 80;     // この点以上で「良好」
+const HEALTH_WARN_MIN = 60;     // この点以上で「注意」、未満は「要対応」
+
+function deviceHealth_(g, today) {
+  if (!g) return null;
+  const has = function (k) { return g[k] !== undefined && g[k] !== null && String(g[k]).trim() !== ''; };
+  const text = function (k) { return has(k) ? String(g[k]) : ''; };
+  const failed = function (t) { return /^(取得失敗|取得不可|確認していません)/.test(t); };
+  const num = function (v) { const n = Number(String(v).replace(/[^0-9.\-]/g, '')); return String(v).trim() !== '' && isFinite(n) ? n : null; };
+  const day = today || todayYmd_();
+  const checked = [];
+  const items = [];
+  let minus = 0;
+  const add = function (cat, lv, msg, points) { items.push([cat, lv, msg]); minus += points; };
+
+  // ディスクの状態（S.M.A.R.T.）と使用率。ディスクが複数なら一番悪いものを見る
+  const st = text('ストレージ');
+  if (st && !failed(st) && !/^なし/.test(st)) {
+    checked.push('disk');
+    const hm = /健康状態:\s*(Unhealthy|Warning)/i.exec(st);
+    if (hm) add('disk', 'bad', 'ディスクの健康状態が「' + hm[1] + '」です。早めのバックアップと交換を', 40);
+    let wear = null;
+    (st.match(/推定消耗度:\s*\d+(?:\.\d+)?%/g) || []).forEach(function (m) { const n = num(m.replace(/^[^:]*:/, '')); if (n !== null && (wear === null || n > wear)) wear = n; });
+    if (wear !== null && wear >= 90) add('disk', 'bad', 'SSDの消耗が ' + wear + '% です（交換の目安）', 30);
+    else if (wear !== null && wear >= 70) add('disk', 'warn', 'SSDの消耗が ' + wear + '% です', 10);
+  }
+  // 空き容量：Cドライブの空き（GB）と、ディスクの使用率の、悪いほう
+  let used = null;
+  (st.match(/使用率:\s*\d+(?:\.\d+)?%/g) || []).forEach(function (m) { const n = num(m.replace(/^[^:]*:/, '')); if (n !== null && (used === null || n > used)) used = n; });
+  const freeC = has('Cドライブ空き') ? num(g['Cドライブ空き']) : null;
+  if (freeC !== null || used !== null) {
+    checked.push('cap');
+    if (freeC !== null && freeC < 5) add('cap', 'bad', 'Cドライブの空きが ' + freeC + 'GB しかありません', 25);
+    else if (freeC !== null && freeC < 15) add('cap', 'warn', 'Cドライブの空きが ' + freeC + 'GB です', 12);
+    else if (used !== null && used >= 90) add('cap', 'warn', 'ディスクの使用率が ' + used + '% です', 12);
+  }
+  // ディスクの異常イベント（不良ブロック・I/Oエラーなど）
+  const de = text('ディスク関連イベント');
+  if (de && !failed(de)) {
+    checked.push('diskev');
+    if (!/^(なし|重大な異常はなし)/.test(de)) {
+      // ツールは新しい10件だけ書き、残りは「…ほか N 件」と添える
+      const more = /ほか\s*(\d+)\s*件/.exec(de);
+      const n = (de.match(/■ EventID/g) || []).length + (more ? Number(more[1]) : 0);
+      add('diskev', 'bad', 'ディスクの異常イベントが出ています' + (n ? '（' + n + '件）' : '') + '。故障の前ぶれのことがあります', 35);
+    }
+  }
+  // ブルースクリーン（クラッシュダンプ）。30日以内のものは重く、古いものは軽く
+  const cr = text('クラッシュダンプ');
+  if (cr && !failed(cr)) {
+    checked.push('crash');
+    const m = /(\d+)件検出（最新:\s*(\d{4})\/(\d{2})\/(\d{2})/.exec(cr);
+    if (m) {
+      const ago = dayDiff_(m[2] + '-' + m[3] + '-' + m[4], day);
+      if (ago !== null && ago <= 30) add('crash', 'warn', '最近ブルースクリーンが起きています（' + m[1] + '件、最新 ' + m[2] + '/' + m[3] + '/' + m[4] + '）', 15);
+      else add('crash', 'info', '前にブルースクリーンの記録があります（' + m[1] + '件、最新 ' + m[2] + '/' + m[3] + '/' + m[4] + '）', 3);
+    }
+  }
+  // イベントログ（重大・エラーの件数）
+  const crit = has('イベント重大') ? num(g['イベント重大']) : null;
+  const err = has('イベントエラー') ? num(g['イベントエラー']) : null;
+  if ((crit !== null && crit >= 0) || (err !== null && err >= 0)) {
+    checked.push('event');
+    if (crit !== null && crit >= 10) add('event', 'warn', '重大なイベントが ' + crit + '件あります', 15);
+    else if (crit !== null && crit >= 3) add('event', 'warn', '重大なイベントが ' + crit + '件あります', 8);
+    if (err !== null && err >= 200) add('event', 'warn', 'エラーのイベントが ' + err + '件あります', 8);
+  }
+  // ウイルス対策
+  const av = text('ウイルス対策ソフト');
+  if (av && !/^取得失敗/.test(av)) {
+    checked.push('av');
+    if (/^検出されませんでした/.test(av)) add('av', 'bad', 'ウイルス対策ソフトが見つかりません', 25);
+    else if (av.indexOf('有効の可能性') === -1 && av.indexOf('無効の可能性') !== -1) add('av', 'bad', 'ウイルス対策ソフトが無効になっている可能性があります', 25);
+  }
+  // BitLocker（Cドライブが暗号化されていない）。会社の方針によるので、点は少しだけ・全体の段階は変えない
+  const bl = text('BitLocker');
+  if (bl && !failed(bl) && !/^(利用不可|なし)/.test(bl)) {
+    checked.push('bitlocker');
+    if (/■\s*C:\s*\n\s*保護状態:\s*Off/i.test(bl)) add('bitlocker', 'info', 'Cドライブが暗号化（BitLocker）されていません', 5);
+  }
+  // Windows Update
+  const wu = text('Windows Update');
+  if (wu && !failed(wu)) {
+    checked.push('wu');
+    if (/再起動待ち:\s*あり/.test(wu)) add('wu', 'warn', '更新のあとの再起動が済んでいません', 5);
+    const pm = /保留中の更新:\s*(\d+)/.exec(wu);
+    if (pm && Number(pm[1]) >= 5) add('wu', 'warn', '入っていない更新が ' + pm[1] + '件あります', 8);
+  }
+  // バッテリー（ノートPC）
+  const bt = text('バッテリー状態');
+  const bm = /設計容量比\s*(\d+(?:\.\d+)?)%/.exec(bt);
+  if (bm) {
+    checked.push('battery');
+    const pct = Number(bm[1]);
+    if (pct < 50) add('battery', 'bad', 'バッテリーが ' + pct + '% まで劣化しています（交換の目安）', 15);
+    else if (pct < 70) add('battery', 'warn', 'バッテリーが ' + pct + '% まで劣化しています', 8);
+  }
+  // 稼働時間（長く再起動していない）
+  const um = /約\s*(\d+(?:\.\d+)?)\s*日/.exec(text('稼働時間'));
+  if (um) {
+    checked.push('uptime');
+    if (Number(um[1]) >= 30) add('uptime', 'warn', Math.floor(Number(um[1])) + '日 再起動していません', 5);
+  }
+
+  if (!checked.length) return null;
+  const score = Math.max(0, Math.min(100, 100 - minus));
+  const worst = items.some(function (x) { return x[1] === 'bad'; }) ? 'bad' : items.some(function (x) { return x[1] === 'warn'; }) ? 'warn' : 'good';
+  const band = score >= HEALTH_GOOD_MIN ? 'good' : score >= HEALTH_WARN_MIN ? 'warn' : 'bad';
+  const rank = { good: 0, warn: 1, bad: 2 };
+  const level = rank[worst] >= rank[band] ? worst : band;
+  return { s: score, l: level, c: checked, i: items };
 }

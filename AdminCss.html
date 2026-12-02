@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.146.0"; }
+:root { --file-version: "@file-version 0.147.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1275,4 +1275,57 @@ table.pbare > thead > tr > td, table.pbare > tfoot > tr > td, table.pbare > tbod
 /* 期間・予定の表の中の日付の欄は、幅を決める */
 .period .per-nav .datefield { width: 175px; flex: none; }
 td > .datefield { min-width: 160px; }
+
+/* ---- 機器の健康スコア（v0.147.0） ---- */
+.hbadge { display: inline-flex; align-items: baseline; gap: 4px; border-radius: 999px; padding: 1px 9px 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--idle-soft); color: var(--idle); }
+.hbadge b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.hbadge.ok { background: var(--ok-soft); color: var(--ok); }
+.hbadge.warn { background: var(--warn-soft); color: var(--warn); }
+.hbadge.danger { background: var(--danger-soft); color: var(--danger); }
+.hbadge.old { opacity: .55; }
+.hsum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.hsum-cap { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.hchip { border: 1px solid transparent; border-radius: 999px; padding: 3px 11px; font-size: 13px; background: var(--idle-soft); color: var(--idle); }
+.hchip b { font-size: 15px; font-variant-numeric: tabular-nums; }
+button.hchip { cursor: pointer; }
+button.hchip:hover { border-color: currentColor; }
+.hchip.on { border-color: currentColor; box-shadow: 0 0 0 2px currentColor inset; }
+.hchip.ok { background: var(--ok-soft); color: var(--ok); }
+.hchip.warn { background: var(--warn-soft); color: var(--warn); }
+.hchip.danger { background: var(--danger-soft); color: var(--danger); }
+.hcard { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; border: 1px solid var(--line); border-left: 6px solid var(--idle); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel); }
+.hcard.ok { border-left-color: var(--ok); }
+.hcard.warn { border-left-color: #e0a63a; }
+.hcard.danger { border-left-color: var(--danger); }
+.hring { --c: var(--idle); width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--deg), var(--line-soft) 0); }
+.hcard.ok .hring { --c: var(--ok); }
+.hcard.warn .hring { --c: #e0a63a; }
+.hcard.danger .hring { --c: var(--danger); }
+.hring > div { width: 60px; height: 60px; border-radius: 50%; background: var(--panel); display: grid; place-content: center; text-align: center; line-height: 1; }
+.hring b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.hring small { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.hhead { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hhead > b { font-size: 16px; }
+.hcard.ok .hhead > b { color: var(--ok); }
+.hcard.warn .hhead > b { color: var(--warn); }
+.hcard.danger .hhead > b { color: var(--danger); }
+.hlegend { font-size: 11px; color: var(--muted); }
+.hlist { grid-column: 1 / -1; list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.hlist li { display: grid; grid-template-columns: 22px minmax(120px, 190px) minmax(0, 1fr); gap: 8px; align-items: start; padding: 5px 8px; border-radius: 6px; font-size: 13px; background: #f8fafc; }
+.hlist .hmark { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--idle-soft); color: var(--idle); }
+.hlist li.ok .hmark { background: var(--ok-soft); color: var(--ok); }
+.hlist li.warn { background: var(--warn-soft); }
+.hlist li.warn .hmark { background: #e0a63a; color: #fff; }
+.hlist li.danger { background: var(--danger-soft); }
+.hlist li.danger .hmark { background: var(--danger); color: #fff; }
+.hlist li.info .hmark { background: var(--brand-soft); color: var(--brand); }
+.hlist li.nodata { color: var(--muted); background: none; }
+.hlist .hcat { font-weight: 600; }
+.hlist li.ok .hmsg { color: var(--muted); }
+.hlist li.hgroup .hmsg { color: var(--muted); }
+@media (max-width: 600px) {
+  .hlist li { grid-template-columns: 22px minmax(0, 1fr); }
+  .hlist .hmsg { grid-column: 2; }
+}
+@media print { .hsum button.hchip { border: 0; box-shadow: none; } }
 </style>

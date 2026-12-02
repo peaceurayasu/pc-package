@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.146.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.146.0';
+const APP_VERSION = '0.147.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,20 +16,20 @@ const APP_VERSION = '0.146.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
-  'AdminActions.html': '0.144.0',
-  'AdminCore.html': '0.142.0',
-  'AdminCss.html': '0.146.0',
-  'AdminMobile.html': '0.145.0',
-  'AdminModals.html': '0.146.0',
-  'AdminViews.html': '0.142.0',
+  'AdminActions.html': '0.147.0',
+  'AdminCore.html': '0.147.0',
+  'AdminCss.html': '0.147.0',
+  'AdminMobile.html': '0.147.0',
+  'AdminModals.html': '0.147.0',
+  'AdminViews.html': '0.147.0',
   'Alerts.gs': '0.142.0',
   'Auth.gs': '0.138.0',
-  'Code.gs': '0.142.0',
-  'Config.gs': '0.146.0',
+  'Code.gs': '0.147.0',
+  'Config.gs': '0.147.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.140.0',
   'Portal.html': '0.141.0',
-  'Receiver.gs': '0.138.0',
+  'Receiver.gs': '0.147.0',
   'Records.gs': '0.146.0',
   'Setup.gs': '0.138.0'
 };
@@ -899,8 +899,8 @@ const CACHE_DEPS = {
 // スタッフは、シートで行を消した・別の方法で直した（onEdit が動かない）ときも、すぐ効くように短くする（v0.18.0）
 const CACHE_TTL = { refStaff: 90 };
 // 一覧と要対応の計算では読まない、機器診断の重い列（機器の詳細・お客様ページ・レポートでは読む）
-const DIAG_LEAN_SKIP = ['イベントエラー（内容）', 'プリンター情報', 'BitLocker', 'Windows Update', 'ウイルス対策ソフト', 'バッテリー状態',
-  '稼働時間', 'クラッシュダンプ', '前回メンテナンス', 'ツールバージョン', 'スタートアップ', '前回との比較'];
+// v0.147.0：健康スコアに使う短い項目（BitLocker・Windows Update・ウイルス対策・バッテリー・稼働時間・クラッシュダンプ）は読む
+const DIAG_LEAN_SKIP = ['イベントエラー（内容）', 'プリンター情報', '前回メンテナンス', 'ツールバージョン', 'スタートアップ', '前回との比較'];
 
 // =============================================================================
 // ここから：元 Tips.gs（v0.93.0 でファイルをまとめた。中身は同じ）

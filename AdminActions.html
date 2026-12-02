@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.144.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1695,7 +1695,7 @@ var ACT = {
       // 短い項目だけ並べ、長い項目（内容・比較・一覧など）は折りたたむ。詳しくは「レポートを見る」で（v0.78.0）
       var have = order.filter(function (k) { return g[k] !== '' && g[k] !== undefined; });
       var isLong = function (k) { var t = String(g[k]); return t.length > 40 || t.indexOf('\n') !== -1; };
-      box.innerHTML = '<div class="row"><b class="grow">収集ツールの情報</b>' + reportBtnHtml(g) + '</div><dl class="kv" style="margin-top:8px">' +
+      box.innerHTML = healthCardHtml(el.dataset.id) + '<div class="row"><b class="grow">収集ツールの情報</b>' + reportBtnHtml(g) + '</div><dl class="kv" style="margin-top:8px">' +
         have.filter(function (k) { return !isLong(k); }).map(function (k) { return '<dt>' + esc(k) + '</dt><dd>' + esc(g[k]) + '</dd>'; }).join('') + '</dl>' +
         have.filter(isLong).map(function (k) { return '<details class="diagmore"><summary>' + esc(k) + '</summary><pre>' + esc(g[k]) + '</pre></details>'; }).join('');
     }).catch(function (e) { el.disabled = false; failToast(e); });
@@ -1742,6 +1742,7 @@ var ACT = {
   clearFind: function () { S.q['home.find'] = ''; var i = $('q_home_find'); if (i) i.value = ''; refreshList(); },
   actOpenTile: function () { S.q['act.status'] = q('act.status') === 'open' ? '' : 'open'; render(); },
   qChip: function (el) { S.q[el.dataset.q] = el.dataset.v; refreshList(); },
+  healthFilter: function (el) { S.q[el.dataset.q] = el.dataset.v; render(); },      // v0.147.0：健康スコアの段階で絞る
   toggleGroup: function (el) { S.q[el.dataset.q] = q(el.dataset.q) === '1' ? '' : '1'; render(); },
   tipNext: function () {
     S.tipIx = tipIndex() + 1;

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.142.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -148,6 +148,89 @@ function devUpdHtml(d) {
   return (badge ? badge + ' ' : '') + esc(s.slice(0, 16)) + (how ? '<span class="minor">' + how + '</span>' : '');
 }
 function pill(text, kind) { return '<span class="pill' + (kind ? ' ' + kind : '') + '">' + esc(text) + '</span>'; }
+
+// ---------------------------------------------------------------------------
+// 機器の健康スコア（v0.147.0）。計算はサーバー（Receiver.gs の deviceHealth_）。ここは見せ方だけ
+// ---------------------------------------------------------------------------
+var HEALTH_CATS = [
+  ['disk', '💽', 'ディスクの状態'], ['cap', '📦', '空き容量'], ['diskev', '⚠️', 'ディスクの異常イベント'], ['crash', '💥', 'ブルースクリーン'],
+  ['event', '📋', 'イベントログ'], ['av', '🛡️', 'ウイルス対策'], ['wu', '🔄', 'Windows Update'], ['battery', '🔋', 'バッテリー'],
+  ['uptime', '⏱️', '再起動'], ['bitlocker', '🔒', '暗号化（BitLocker）']
+];
+var HEALTH_LV = { good: { label: '良好', cls: 'ok' }, warn: { label: '注意', cls: 'warn' }, bad: { label: '要対応', cls: 'danger' } };
+var HEALTH_OLD_DAYS = 30;      // これより古いデータは、薄く出して「○日前のデータ」と添える
+function healthOf(id) { var g = IDX.diag[id]; return g && g['健康'] ? g['健康'] : null; }
+/** データが何日前のものか（届いていなければ null） */
+function healthAge(id) {
+  var s = String((IDX.diag[id] || {})['受信日時'] || '');
+  var d = s ? daysUntil(s.slice(0, 10)) : null;
+  return d === null ? null : -d;
+}
+/** 一覧の並べ替え用（悪い順。データなしは最後） */
+function healthKey(id) { var h = healthOf(id); return h ? ('00' + h.s).slice(-3) : '999'; }
+/** 一覧に出す小さなバッジ。カーソルを当てると、問題点が出る */
+function healthBadgeHtml(id) {
+  if (!S.have.diag) return '<span class="sub">…</span>';
+  var h = healthOf(id);
+  if (!h) return '<span class="sub" title="収集ツールの情報がまだありません">—</span>';
+  var lv = HEALTH_LV[h.l] || HEALTH_LV.good, age = healthAge(id), old = age !== null && age > HEALTH_OLD_DAYS;
+  var tip = lv.label + '（' + h.s + '点）' + (h.i.length ? '\n' + h.i.map(function (x) { return '・' + x[2]; }).join('\n') : '\n問題は見つかっていません') +
+    (old ? '\n※' + age + '日前のデータです' : '');
+  return '<span class="hbadge ' + lv.cls + (old ? ' old' : '') + '" title="' + esc(tip) + '"><b>' + h.s + '</b>' + esc(lv.label) + '</span>';
+}
+/** 機器の画面に出す、健康スコアのカード（点数の輪と、項目ごとの結果） */
+function healthCardHtml(id) {
+  var h = healthOf(id);
+  if (!h) return '';
+  var lv = HEALTH_LV[h.l] || HEALTH_LV.good, age = healthAge(id);
+  var byCat = {};
+  h.i.forEach(function (x) { (byCat[x[0]] = byCat[x[0]] || []).push(x); });
+  var rank = { bad: 0, warn: 1, info: 2 };
+  var rows = HEALTH_CATS.map(function (c) {
+    var found = byCat[c[0]] || [], checked = h.c.indexOf(c[0]) !== -1;
+    var worst = found.slice().sort(function (a, b) { return rank[a[1]] - rank[b[1]]; })[0];
+    var mark = !checked ? ['nodata', '－'] : !worst ? ['ok', '✓'] : worst[1] === 'bad' ? ['danger', '✕'] : worst[1] === 'warn' ? ['warn', '！'] : ['info', 'i'];
+    var msg = !checked ? 'データなし' : found.length ? found.map(function (x) { return esc(x[2]); }).join('<br>') : '問題なし';
+    return { order: !checked ? 4 : !worst ? 3 : rank[worst[1]], name: c[1] + ' ' + c[2], html: '<li class="' + mark[0] + '"><span class="hmark">' + mark[1] + '</span><span class="hcat">' + c[1] + ' ' + esc(c[2]) + '</span><span class="hmsg">' + msg + '</span></li>' };
+  });
+  rows.sort(function (a, b) { return a.order - b.order; });      // 悪いものを上に
+  // 問題なし・データなしの項目は、1行ずつ並べず、まとめて1行にする（気になる点が目に入りやすいように）
+  var group = function (order, cls, mark, label) {
+    var names = rows.filter(function (r) { return r.order === order; }).map(function (r) { return esc(r.name); });
+    return names.length ? '<li class="' + cls + ' hgroup"><span class="hmark">' + mark + '</span><span class="hcat">' + label + '</span><span class="hmsg">' + names.join('、') + '</span></li>' : '';
+  };
+  rows = rows.filter(function (r) { return r.order < 3; }).concat([{ html: group(3, 'ok', '✓', '問題なし') }, { html: group(4, 'nodata', '－', 'データなし') }]);
+  var deg = Math.round(h.s * 3.6);
+  return '<div class="hcard ' + lv.cls + '">' +
+    '<div class="hring" style="--deg:' + deg + 'deg" role="img" aria-label="健康スコア ' + h.s + '点・' + esc(lv.label) + '"><div><b>' + h.s + '</b><small>点</small></div></div>' +
+    '<div class="hhead"><b>健康スコア：' + esc(lv.label) + '</b>' +
+      '<span class="note">' + (h.i.length ? '気になる点 ' + h.i.filter(function (x) { return x[1] !== 'info'; }).length + '件' : '問題は見つかっていません') +
+      (age !== null ? '・' + (age === 0 ? '今日' : age + '日前') + 'のデータ' + (age > HEALTH_OLD_DAYS ? '（古いので、今の状態とは違うかもしれません）' : '') : '') + '</span>' +
+      '<span class="hlegend">80点以上＝良好／60〜79点＝注意／59点以下か「✕」がある＝要対応</span></div>' +
+    '<ul class="hlist">' + rows.map(function (r) { return r.html; }).join('') + '</ul></div>';
+}
+/** 機器の並びの、健康の内訳（良好○台・注意○台…）。押すと、その段階だけに絞れる */
+function healthSummaryHtml(devs, qKey) {
+  if (!S.have.diag) return '';
+  var n = { bad: 0, warn: 0, good: 0, none: 0 };
+  devs.forEach(function (d) { var h = healthOf(d['機器ID']); n[h ? h.l : 'none']++; });
+  if (n.bad + n.warn + n.good === 0) return '';
+  var cur = qKey ? q(qKey) : '';
+  var chip = function (k, label, cls) {
+    if (!n[k] && k !== cur) return '';
+    var on = cur === k;
+    return qKey ? '<button type="button" class="hchip ' + cls + (on ? ' on' : '') + '" data-act="healthFilter" data-q="' + esc(qKey) + '" data-v="' + (on ? '' : k) + '" aria-pressed="' + on + '">' + esc(label) + ' <b>' + n[k] + '</b>台</button>'
+      : '<span class="hchip ' + cls + '">' + esc(label) + ' <b>' + n[k] + '</b>台</span>';
+  };
+  return '<div class="hsum"><span class="hsum-cap">健康スコア</span>' + chip('bad', '要対応', 'danger') + chip('warn', '注意', 'warn') + chip('good', '良好', 'ok') + chip('none', '情報なし', 'idle') +
+    (cur ? '<span class="note">（' + esc(cur === 'none' ? '情報なし' : HEALTH_LV[cur].label) + 'だけ表示中。もう一度押すと全て）</span>' : '') + '</div>';
+}
+/** 健康の段階で絞る（'' は全て） */
+function healthMatch(d, want) {
+  if (!want) return true;
+  var h = healthOf(d['機器ID']);
+  return want === 'none' ? !h : !!h && h.l === want;
+}
 function expiryHtml(ymd, warnDays) {
   if (!ymd) return DASH;
   var d = daysUntil(ymd);

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.145.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -956,8 +956,10 @@ VIEWS.customer = function () {
   var addBtn = function (key, label) { return '<button type="button" class="btn small primary" data-act="newRecord" data-key="' + key + '">＋ ' + label + '</button>'; };
   var body = '';
   if (S.sub === 'devices') {
-    body = '<h2><span class="grow">機器</span>' + addBtn('device', '機器を追加') + '</h2>' +
-      tableHtml('cDevs', [COL.devUser, COL.devModel, COL.devKind, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], devs.slice().sort(byDevStamp), { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: '機器はまだ登録されていません。' });
+    // v0.147.0：健康スコアの内訳（押すと、その段階だけに絞る）と、列「健康」
+    var cHealth = q('cdev.health');
+    body = '<h2><span class="grow">機器</span>' + addBtn('device', '機器を追加') + '</h2>' + healthSummaryHtml(devs.filter(function (d) { return d['状況'] !== '廃棄'; }), 'cdev.health') +
+      tableHtml('cDevs', [COL.devUser, COL.devModel, COL.devKind, COL.devHealth, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], devs.filter(function (d) { return healthMatch(d, cHealth); }).sort(byDevStamp), { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: cHealth ? 'この段階の機器はありません。' : '機器はまだ登録されていません。' });
   } else if (S.sub === 'activities') {
     body = '<h2><span class="grow">対応</span>' + addBtn('activity', '対応を記録') + '</h2>' +
       tableHtml('cActs', [COL.actDate, COL.actKind, COL.actBody, COL.actStatus, COL.actStaff], acts, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; }, empty: '対応履歴はまだありません。' });
@@ -1460,14 +1462,16 @@ VIEWS.devices = function () {
     '</div><div class="panel" id="list">' + LISTS.devices() + '</div>';
 };
 LISTS.devices = function () {
-  var state = q('dev.state', 'live'), kind = q('dev.kind'), text = q('dev.text');
+  var state = q('dev.state', 'live'), kind = q('dev.kind'), text = q('dev.text'), health = q('dev.health');
   var rows = S.D.devices.filter(function (d) {
     if (state === 'live' ? d['状況'] === '廃棄' : (state !== 'all' && d['状況'] !== state)) return false;
     if (kind && d['種類'] !== kind) return false;
     return textMatch(text, [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], (IDX.diag[d['機器ID']] || {})['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
-  rows = rows.slice().sort(byDevStamp);      // 普段は更新の新しい順（見出しを押せば並べ替えられる。v0.35.0）
-  return tableHtml('devices', [COL.devCustomer, COL.devKind, COL.devUser, COL.devModel, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], rows,
+  // v0.147.0：健康スコアの内訳（ほかの条件で絞ったあとの台数）。押すと、その段階だけに絞る
+  var sum = healthSummaryHtml(rows, 'dev.health');
+  rows = rows.filter(function (d) { return healthMatch(d, health); }).sort(byDevStamp);      // 普段は更新の新しい順（見出しを押せば並べ替えられる。v0.35.0）
+  return sum + tableHtml('devices', [COL.devCustomer, COL.devKind, COL.devUser, COL.devModel, COL.devHealth, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], rows,
     { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, rowCls: function (d) { return isPendingCust(d['顧客ID']) ? 'unassigned' : ''; }, empty: S.D.devices.length ? '条件に合う機器がありません。' : 'まだ機器がありません。' });
 };
 

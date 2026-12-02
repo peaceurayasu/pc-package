@@ -469,3 +469,80 @@ test('Office 付きのPC：キッティング日から3か月後を期限にし�
     assert.equal(saved.lic.length, 1);
   } finally { Object.keys(keep).forEach((k) => { g[k] = keep[k]; }); }
 });
+
+// ---- 機器の健康スコア（v0.147.0） ----
+const healthyDiag = {
+  'ストレージ': '■ Samsung SSD 980（SSD） ★OS\n  容量: 476.9GB\n  空き: 220.1GB / 使用率: 53.8%\n  健康状態: Healthy\n  推定消耗度: 4%\n  温度: 38℃',
+  'Cドライブ空き': '220.1', 'ディスク関連イベント': 'なし', 'クラッシュダンプ': 'クラッシュダンプなし',
+  'イベント重大': 0, 'イベントエラー': 12, 'ウイルス対策ソフト': 'Windows Defender（有効の可能性）',
+  'BitLocker': '■ C:\n  保護状態: On\n  暗号化状況: FullyEncrypted\n  暗号化割合: 100%',
+  'Windows Update': '再起動待ち: なし / 直近の適用: KB5040000（2026/11/20） / 保留中の更新: 0 件',
+  'バッテリー状態': '劣化状況: 設計容量比 92.3%（設計:50000mWh / 満充電:46150mWh）', '稼働時間': '稼働時間: 約 2.1 日（最終起動: 2026/11/30 08:00）'
+};
+
+test('健康スコア：問題のないPCは100点で良好、調べた項目が全部並ぶ', () => {
+  const h = plain(G.deviceHealth_(healthyDiag, '2026-12-02'));
+  assert.equal(h.s, 100);
+  assert.equal(h.l, 'good');
+  assert.deepEqual(h.i, []);
+  assert.deepEqual(h.c.slice().sort(), ['av', 'battery', 'bitlocker', 'cap', 'crash', 'disk', 'diskev', 'event', 'uptime', 'wu']);
+});
+
+test('健康スコア：ディスクの異常イベントが1つでもあれば、点数が高くても要対応', () => {
+  const h = plain(G.deviceHealth_({ ...healthyDiag, 'ディスク関連イベント': '■ EventID 7（内蔵ドライブ（C:））[2026/11/30 10:00]\n  不良ブロック' }, '2026-12-02'));
+  assert.equal(h.s, 65);
+  assert.equal(h.l, 'bad');
+  assert.equal(h.i[0][0], 'diskev');
+});
+
+test('健康スコア：軽い問題は注意、点数は引いた分だけ下がる', () => {
+  const h = plain(G.deviceHealth_({
+    ...healthyDiag, 'Cドライブ空き': '12.4', '稼働時間': '稼働時間: 約 41.5 日（最終起動: 2026/10/22 08:00）',
+    'Windows Update': '再起動待ち: あり / 直近の適用: 不明 / 保留中の更新: 7 件'
+  }, '2026-12-02'));
+  assert.equal(h.s, 100 - 12 - 5 - 5 - 8);
+  assert.equal(h.l, 'warn');
+  assert.deepEqual(h.i.map((x) => x[0]), ['cap', 'wu', 'wu', 'uptime']);
+});
+
+test('健康スコア：BitLocker なしは点を少し引くだけで、段階は良好のまま', () => {
+  const h = plain(G.deviceHealth_({ ...healthyDiag, 'BitLocker': '■ C:\n  保護状態: Off\n  暗号化状況: FullyDecrypted\n  暗号化割合: 0%' }, '2026-12-02'));
+  assert.equal(h.s, 95);
+  assert.equal(h.l, 'good');
+});
+
+test('健康スコア：ブルースクリーンは30日以内なら注意、古いものは情報だけ', () => {
+  const recent = plain(G.deviceHealth_({ ...healthyDiag, 'クラッシュダンプ': 'クラッシュダンプ 2件検出（最新: 2026/11/25 14:02）' }, '2026-12-02'));
+  assert.equal(recent.l, 'warn');
+  assert.equal(recent.s, 85);
+  const old = plain(G.deviceHealth_({ ...healthyDiag, 'クラッシュダンプ': 'クラッシュダンプ 1件検出（最新: 2025/03/01 09:00）' }, '2026-12-02'));
+  assert.equal(old.l, 'good');
+  assert.equal(old.s, 97);
+});
+
+test('健康スコア：ディスク不良・ウイルス対策なし・バッテリー劣化が重なると0点より下がらない', () => {
+  const h = plain(G.deviceHealth_({
+    ...healthyDiag,
+    'ストレージ': '■ HDD（HDD） ★OS\n  空き: 3.0GB / 使用率: 99.1%\n  健康状態: Warning\n\n■ SSD（SSD）\n  使用率: 20%\n  健康状態: Healthy\n  推定消耗度: 95%',
+    'Cドライブ空き': '3.0', 'ディスク関連イベント': '■ EventID 51（内蔵ドライブ）\n  x\n\n■ EventID 153（内蔵ドライブ）\n  y',
+    'ウイルス対策ソフト': '検出されませんでした', 'バッテリー状態': '劣化状況: 設計容量比 41%（設計:1 / 満充電:1）'
+  }, '2026-12-02'));
+  assert.equal(h.s, 0);
+  assert.equal(h.l, 'bad');
+  assert.ok(h.i.some((x) => x[0] === 'disk' && /Warning/.test(x[2])));
+  assert.ok(h.i.some((x) => x[0] === 'disk' && /95%/.test(x[2])));
+  assert.ok(h.i.some((x) => x[0] === 'diskev' && /2件/.test(x[2])));
+});
+
+test('健康スコア：古いツールで項目が無いときは引かない。何も無ければ null', () => {
+  const h = plain(G.deviceHealth_({ 'イベント重大': 1, 'イベントエラー': 3, 'ストレージ': '取得失敗', 'Windows Update': '確認していません（設定で無効）' }, '2026-12-02'));
+  assert.equal(h.s, 100);
+  assert.deepEqual(h.c, ['event']);
+  assert.equal(G.deviceHealth_({ 'ストレージ': '', 'イベント重大': '' }, '2026-12-02'), null);
+  assert.equal(G.deviceHealth_(null), null);
+});
+
+test('健康スコア：ウイルス対策が無効の可能性だけなら要対応、有効が1つでもあれば問題なし', () => {
+  assert.equal(G.deviceHealth_({ ...healthyDiag, 'ウイルス対策ソフト': 'ESET（無効の可能性）' }, '2026-12-02').l, 'bad');
+  assert.equal(G.deviceHealth_({ ...healthyDiag, 'ウイルス対策ソフト': 'Windows Defender（無効の可能性） / ESET（有効の可能性）' }, '2026-12-02').l, 'good');
+});

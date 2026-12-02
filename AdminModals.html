@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.146.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1472,7 +1472,7 @@ function openDiagReport(id) {
 function diagBoxInner(id) {
   var g = IDX.diag[id];
   if (g) {
-    return '<div class="row diagrow"><div class="grow"><b>収集ツールの情報</b>　最後に届いたのは ' + esc(g['受信日時']) +
+    return healthCardHtml(id) + '<div class="row diagrow"><div class="grow"><b>収集ツールの情報</b>　最後に届いたのは ' + esc(g['受信日時']) +
       '<div class="note">' + esc([g['コンピューター名'], g['OS']].filter(function (x) { return x; }).join(' / ')) +
       '　重大 ' + esc(g['イベント重大'] === '' ? '—' : g['イベント重大']) + '件・エラー ' + esc(g['イベントエラー'] === '' ? '—' : g['イベントエラー']) + '件' +
       (g['Cドライブ空き'] !== '' && g['Cドライブ空き'] !== undefined ? '・Cドライブ空き ' + esc(g['Cドライブ空き']) + 'GB' : '') + '</div></div>' +

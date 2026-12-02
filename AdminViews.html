@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.142.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -559,6 +559,7 @@ var COL = {
   devPlace: { label: '設置場所', html: function (d) { return esc(d['設置場所']); }, key: function (d) { return d['設置場所']; }, ml: '場所' },
   devWarranty: { label: '保証期限', html: function (d) { return expiryHtml(d['保証期限'], S.D.warrantyWarnDays); }, key: function (d) { return d['保証期限'] || '9999'; }, cls: 'nowrap', ml: '保証' },
   devUpd: { label: '更新', ml: '更新', cls: 'dupd', html: function (d) { return devUpdHtml(d); }, key: function (d) { return devStamp(d); } },
+  devHealth: { label: '健康', ml: '健康', cls: 'nowrap', html: function (d) { return healthBadgeHtml(d['機器ID']); }, key: function (d) { return healthKey(d['機器ID']); } },   // v0.147.0
   devState: { label: '状況', html: function (d) { return d['状況'] === '使用中' ? pill('使用中', 'ok') : pill(d['状況']); }, key: function (d) { return d['状況']; }, cls: 'nowrap' },
 
   actDate: { label: '受付日', html: function (a) { return esc(a['受付日']) + (a['ピン留め'] === 'はい' ? ' ' + pinMark() : '') + (a['会議で共有'] === 'はい' ? ' ' + pill('共有', 'brand') : ''); }, key: function (a) { return a['受付日'] + a['対応ID']; }, cls: 'nowrap' },

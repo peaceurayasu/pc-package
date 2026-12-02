@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.142.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -249,8 +249,11 @@ function bootBuilders_() {
     customers: function () { return readTable_(SHEET_CUSTOMERS).rows.map(function (r) { return toClient_('customer', r); }); },
     devices: rowsOf(SHEET_DEVICES),
     diagnostics: function () {
+      const today = todayYmd_();
       return readTable_(SHEET_DIAGNOSTICS, DIAG_LEAN_SKIP).rows.map(function (r) {
-        return pick_(r, ['機器ID', '受信日時', 'コンピューター名', 'OS', 'イベント重大', 'イベントエラー', 'Cドライブ空き', 'レポート添付ID', 'レポート受信日時']);
+        const g = pick_(r, ['機器ID', '受信日時', 'コンピューター名', 'OS', 'イベント重大', 'イベントエラー', 'Cドライブ空き', 'レポート添付ID', 'レポート受信日時']);
+        g['健康'] = deviceHealth_(r, today);     // v0.147.0：健康スコア（Receiver.gs）
+        return g;
       });
     },
     licenses: rowsOf(SHEET_LICENSES),
