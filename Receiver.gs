@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.153.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -958,7 +958,8 @@ function authorizeRss() {
 // 機器の健康スコア（v0.147.0）
 //   収集ツールが送ってきた最新の値から、0〜100点と3段階（良好・注意・要対応）を出す。
 //   100点から、見つかった問題の分を引く。届いていない項目（古いツールなど）は引かない。
-//   「要対応」が1つでもあれば、点数にかかわらず全体も「要対応」にする（壊れかけのディスクを見落とさない）。
+//   色（段階）は点数だけで決める（v0.153.0：92点なのに「注意」と出て紛らわしかったため）。
+//   ただし「要対応」の問題が1つでもあれば、点数を「要対応」の帯（60点未満）まで下げる（壊れかけのディスクを見落とさない）。
 //   戻り値：{ s: 点数, l: 'good'|'warn'|'bad', c: [調べた項目], i: [[項目, 'warn'|'bad'|'info', 説明]] }
 //   項目：disk（ディスクの状態）cap（空き容量）diskev（ディスクの異常イベント）crash（ブルースクリーン）
 //         event（イベントログ）av（ウイルス対策）bitlocker wu（Windows Update）battery uptime
@@ -1068,10 +1069,8 @@ function deviceHealth_(g, today) {
   }
 
   if (!checked.length) return null;
-  const score = Math.max(0, Math.min(100, 100 - minus));
-  const worst = items.some(function (x) { return x[1] === 'bad'; }) ? 'bad' : items.some(function (x) { return x[1] === 'warn'; }) ? 'warn' : 'good';
-  const band = score >= HEALTH_GOOD_MIN ? 'good' : score >= HEALTH_WARN_MIN ? 'warn' : 'bad';
-  const rank = { good: 0, warn: 1, bad: 2 };
-  const level = rank[worst] >= rank[band] ? worst : band;
+  let score = Math.max(0, Math.min(100, 100 - minus));
+  if (items.some(function (x) { return x[1] === 'bad'; })) score = Math.min(score, HEALTH_WARN_MIN - 1);
+  const level = score >= HEALTH_GOOD_MIN ? 'good' : score >= HEALTH_WARN_MIN ? 'warn' : 'bad';
   return { s: score, l: level, c: checked, i: items };
 }

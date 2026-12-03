@@ -501,9 +501,9 @@ test('健康スコア：問題のないPCは100点で良好、調べた項目が
   assert.deepEqual(h.c.slice().sort(), ['av', 'battery', 'bitlocker', 'cap', 'crash', 'disk', 'diskev', 'event', 'uptime', 'wu']);
 });
 
-test('健康スコア：ディスクの異常イベントが1つでもあれば、点数が高くても要対応', () => {
+test('健康スコア：ディスクの異常イベントが1つでもあれば、点数を要対応の帯まで下げる', () => {
   const h = plain(G.deviceHealth_({ ...healthyDiag, 'ディスク関連イベント': '■ EventID 7（内蔵ドライブ（C:））[2026/11/30 10:00]\n  不良ブロック' }, '2026-12-02'));
-  assert.equal(h.s, 65);
+  assert.equal(h.s, 59);
   assert.equal(h.l, 'bad');
   assert.equal(h.i[0][0], 'diskev');
 });
@@ -524,10 +524,11 @@ test('健康スコア：BitLocker なしは点を少し引くだけで、段階�
   assert.equal(h.l, 'good');
 });
 
-test('健康スコア：ブルースクリーンは30日以内なら注意、古いものは情報だけ', () => {
+test('健康スコア：ブルースクリーンは30日以内なら注意の項目、古いものは情報だけ。色は点数で決まる', () => {
   const recent = plain(G.deviceHealth_({ ...healthyDiag, 'クラッシュダンプ': 'クラッシュダンプ 2件検出（最新: 2026/11/25 14:02）' }, '2026-12-02'));
-  assert.equal(recent.l, 'warn');
+  assert.equal(recent.i[0][1], 'warn');
   assert.equal(recent.s, 85);
+  assert.equal(recent.l, 'good');      // v0.153.0：85点は良好（点数と色をそろえる）
   const old = plain(G.deviceHealth_({ ...healthyDiag, 'クラッシュダンプ': 'クラッシュダンプ 1件検出（最新: 2025/03/01 09:00）' }, '2026-12-02'));
   assert.equal(old.l, 'good');
   assert.equal(old.s, 97);
@@ -545,6 +546,12 @@ test('健康スコア：ディスク不良・ウイルス対策なし・バッ�
   assert.ok(h.i.some((x) => x[0] === 'disk' && /Warning/.test(x[2])));
   assert.ok(h.i.some((x) => x[0] === 'disk' && /95%/.test(x[2])));
   assert.ok(h.i.some((x) => x[0] === 'diskev' && /2件/.test(x[2])));
+});
+
+test('健康スコア：92点なら、注意の項目があっても良好（色は点数どおり）', () => {
+  const h = plain(G.deviceHealth_({ ...healthyDiag, 'Windows Update': '再起動待ち: あり / 直近の適用: 不明 / 保留中の更新: 0 件', 'クラッシュダンプ': 'クラッシュダンプ 1件検出（最新: 2025/03/01 09:00）' }, '2026-12-02'));
+  assert.equal(h.s, 92);
+  assert.equal(h.l, 'good');
 });
 
 test('健康スコア：古いツールで項目が無いときは引かない。何も無ければ null', () => {
