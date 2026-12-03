@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
-<meta name="file-version" content="@file-version 0.141.0">
+<meta name="file-version" content="@file-version 0.148.0">
 <head>
 <meta charset="utf-8">
 <base target="_top">
@@ -156,6 +156,9 @@ header .grow { flex: 1; min-width: 200px; }
   .report { max-width: none; padding: 0; }
   tr { page-break-inside: avoid; }
 }
+.acthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 2px; }
+.acthead b { font-weight: 700; }
+.actsite { font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body data-logo="<?= logo ?>" data-site="<?= siteOrigin ?>">
@@ -234,6 +237,12 @@ function linkify(text) {
   return out + esc(s.slice(last));
 }
 function pill(text, kind) { return '<span class="pill' + (kind ? ' ' + kind : '') + '">' + esc(text) + '</span>'; }
+/** v0.148.0：対応のタイトルと現場名（内容の上） */
+function actHeadHtml(a) {
+  var t = String(a['タイトル'] || ''), s = String(a['現場名'] || '');
+  if (!t && !s) return '';
+  return '<div class="acthead">' + (t ? '<b>' + esc(t) + '</b>' : '') + (s ? '<span class="actsite">📍' + esc(s) + '</span>' : '') + '</div>';
+}
 function daysUntil(ymd) {
   if (!ymd) return null;
   var a = P.today.split('-'), b = String(ymd).split('-');
@@ -376,7 +385,7 @@ function reportHtml(d, note) {
     '<div class="rsum">' + sum(d.summary.activities, '対応') + sum(d.summary.maintenances, '保守の実施') + sum(d.summary.repairsReceived, '修理の受付') + sum(d.summary.repairsDone, '修理の完了') + sum(d.summary.devices, '管理している機器') + '</div>' +
     '<h2>対応したこと' + (d.summary.kinds.length ? '（' + d.summary.kinds.map(function (k) { return esc(k.name) + ' ' + Number(k.count) + '件'; }).join('・') + '）' : '') + '</h2>' +
     (d.activities.length ? tbl(['日付', '種別', '内容', '状況'], d.activities.map(function (a) {
-      return '<tr><td class="nowrap">' + esc(a['受付日']) + '</td><td class="nowrap">' + esc(a['対応種別']) + (a['インシデント種別'] ? '<br><small>' + esc(a['インシデント種別']) + '</small>' : '') + '</td><td class="body">' + linkify(a['内容']) + '</td><td class="nowrap">' + esc(a['ステータス']) + '</td></tr>';
+      return '<tr><td class="nowrap">' + esc(a['受付日']) + '</td><td class="nowrap">' + esc(a['対応種別']) + (a['インシデント種別'] ? '<br><small>' + esc(a['インシデント種別']) + '</small>' : '') + '</td><td class="body">' + actHeadHtml(a) + linkify(a['内容']) + '</td><td class="nowrap">' + esc(a['ステータス']) + '</td></tr>';
     })) : none('この月の対応はありませんでした。')) +
     '<h2>保守の実施</h2>' +
     (d.maintenances.length ? tbl(['日付', '種別', '内容'], d.maintenances.map(function (m) {
@@ -454,7 +463,7 @@ var RENDER = {
   '対応': function () {
     return table(['受付日', '種別', '内容', '状況'], P.activities.map(function (a) {
       return '<tr><td class="nowrap">' + esc(a['受付日']) + '</td><td class="nowrap">' + esc(a['対応種別']) + (a['インシデント種別'] ? '<span class="minor">' + esc(a['インシデント種別']) + '</span>' : '') + '</td>' +
-        '<td class="body">' + linkify(a['内容']) + '</td><td class="nowrap">' + statusPill(a['ステータス']) + '</td></tr>';
+        '<td class="body">' + actHeadHtml(a) + linkify(a['内容']) + '</td><td class="nowrap">' + statusPill(a['ステータス']) + '</td></tr>';
     }), '対応の記録はありません。');
   }
 };

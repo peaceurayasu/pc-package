@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.146.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.148.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -294,7 +294,7 @@ function withoutOriginal_(v) {
   return at === -1 ? s : s.slice(0, at).replace(/\s+$/, '');
 }
 function forCustomer_(rec) {
-  ['内容', '件名'].forEach(function (k) { if (rec && typeof rec[k] === 'string') rec[k] = withoutOriginal_(rec[k]); });
+  ['内容', '件名', 'タイトル'].forEach(function (k) { if (rec && typeof rec[k] === 'string') rec[k] = withoutOriginal_(rec[k]); });
   return rec;
 }
 /**
@@ -388,7 +388,7 @@ function translateKorean_(key, data, settings, prev) {
   const done = [];
   let gloss = null;
   ENTITIES[key].fields.forEach(function (f) {
-    if (f.type !== 'longtext' && f.name !== '件名') return;
+    if (f.type !== 'longtext' && f.name !== '件名' && f.name !== 'タイトル') return;      // v0.148.0：対応のタイトルも訳す
     const v = data[f.name];
     if (typeof v !== 'string' || !HANGUL_RE.test(v)) return;
     const at = v.indexOf(TRANSLATE_MARK);

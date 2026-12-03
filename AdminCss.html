@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.147.0"; }
+:root { --file-version: "@file-version 0.148.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1275,6 +1275,11 @@ table.pbare > thead > tr > td, table.pbare > tfoot > tr > td, table.pbare > tbod
 /* 期間・予定の表の中の日付の欄は、幅を決める */
 .period .per-nav .datefield { width: 175px; flex: none; }
 td > .datefield { min-width: 160px; }
+
+/* ---- 対応のタイトルと現場名（v0.148.0） ---- */
+.acthead, td.clamp > span.acthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 2px; -webkit-line-clamp: unset; white-space: normal; }
+.acthead b { font-weight: 700; color: var(--ink); }
+.actsite { font-size: 12px; color: var(--muted); }
 
 /* ---- 機器の健康スコア（v0.147.0） ---- */
 .hbadge { display: inline-flex; align-items: baseline; gap: 4px; border-radius: 999px; padding: 1px 9px 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--idle-soft); color: var(--idle); }

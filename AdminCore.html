@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -148,6 +148,14 @@ function devUpdHtml(d) {
   return (badge ? badge + ' ' : '') + esc(s.slice(0, 16)) + (how ? '<span class="minor">' + how + '</span>' : '');
 }
 function pill(text, kind) { return '<span class="pill' + (kind ? ' ' + kind : '') + '">' + esc(text) + '</span>'; }
+/** v0.148.0：対応のタイトルと現場名（内容の上に出す見出し）。どちらも無ければ空 */
+function actHeadHtml(a) {
+  var t = String(a['タイトル'] || ''), s = String(a['現場名'] || '');
+  if (!t && !s) return '';
+  return '<span class="acthead">' + (t ? '<b>' + esc(t) + '</b>' : '') + (s ? '<span class="actsite">📍' + esc(s) + '</span>' : '') + '</span>';
+}
+/** 文字だけの見出し（吹き出し・選択肢用） */
+function actHeadText(a) { return [a['タイトル'], a['現場名'] ? '（' + a['現場名'] + '）' : ''].filter(function (x) { return x; }).join(''); }
 
 // ---------------------------------------------------------------------------
 // 機器の健康スコア（v0.147.0）。計算はサーバー（Receiver.gs の deviceHealth_）。ここは見せ方だけ

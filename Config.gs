@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.148.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.147.0';
+const APP_VERSION = '0.148.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -17,20 +17,20 @@ const APP_VERSION = '0.147.0';
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
   'AdminActions.html': '0.147.0',
-  'AdminCore.html': '0.147.0',
-  'AdminCss.html': '0.147.0',
-  'AdminMobile.html': '0.147.0',
-  'AdminModals.html': '0.147.0',
-  'AdminViews.html': '0.147.0',
-  'Alerts.gs': '0.142.0',
+  'AdminCore.html': '0.148.0',
+  'AdminCss.html': '0.148.0',
+  'AdminMobile.html': '0.148.0',
+  'AdminModals.html': '0.148.0',
+  'AdminViews.html': '0.148.0',
+  'Alerts.gs': '0.148.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.147.0',
+  'Config.gs': '0.148.0',
   'Db.gs': '0.138.0',
-  'Portal.gs': '0.140.0',
-  'Portal.html': '0.141.0',
+  'Portal.gs': '0.148.0',
+  'Portal.html': '0.148.0',
   'Receiver.gs': '0.147.0',
-  'Records.gs': '0.146.0',
+  'Records.gs': '0.148.0',
   'Setup.gs': '0.138.0'
 };
 const APP_NAME = '管理システム';
@@ -133,7 +133,9 @@ SCHEMA[SHEET_ACTIVITIES] = [
   ['ピン留め', 'text'], ['登録日時', 'datetime'], ['更新日時', 'datetime'],
   ['案件ID', 'text'],     // v0.81.0：開発案件のID（空でよい）
   ['会議で共有', 'text'],  // v0.99.0：ミーティングで説明したい対応に「はい」（ミーティングの対応履歴で色が付く）
-  ['ひとこと', 'text']      // v0.103.0：一覧にカーソルを当てると吹き出しで出る短いメモ（200文字まで）
+  ['ひとこと', 'text'],      // v0.103.0：一覧にカーソルを当てると吹き出しで出る短いメモ（200文字まで）
+  ['タイトル', 'text'],     // v0.148.0：内容の見出し（一覧で内容の上に太字で出す）
+  ['現場名', 'text']        // v0.148.0：作業した現場（自由に書く。前に入れた名前が候補に出る）
 ];
 SCHEMA[SHEET_REPAIRS] = [
   ['修理ID', 'text'], ['顧客ID', 'text'], ['機器ID', 'text'], ['元の対応ID', 'text'], ['受付日', 'date'],
@@ -670,6 +672,9 @@ const ENTITIES = {
       { name: '受付方法', type: 'option', category: '受付方法', quick: true, chips: true },
       { name: '対応種別', type: 'option', category: '対応種別', required: true, quick: true, chips: true },
       { name: 'インシデント種別', type: 'option', category: 'インシデント種別', quick: true, chips: true },
+      // v0.148.0：タイトルと現場名（内容の上）。現場名は、この顧客で前に入れた名前が候補に出る
+      { name: 'タイトル', type: 'text', max: 100, quick: true },
+      { name: '現場名', type: 'text', max: 100, quick: true, suggestFrom: 'activities' },
       { name: '内容', type: 'longtext', required: true, max: 5000, quick: true },
       { name: '案件ID', type: 'project' },
       { name: 'ステータス', type: 'option', category: '対応のステータス', required: true, def: ACTIVITY_HOLD, quick: true, chips: true },
