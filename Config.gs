@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.148.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.149.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.148.0';
+const APP_VERSION = '0.149.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -25,7 +25,7 @@ const FILE_MANIFEST = {
   'Alerts.gs': '0.148.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.148.0',
+  'Config.gs': '0.149.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.148.0',
@@ -672,8 +672,8 @@ const ENTITIES = {
       { name: '受付方法', type: 'option', category: '受付方法', quick: true, chips: true },
       { name: '対応種別', type: 'option', category: '対応種別', required: true, quick: true, chips: true },
       { name: 'インシデント種別', type: 'option', category: 'インシデント種別', quick: true, chips: true },
-      // v0.148.0：タイトルと現場名（内容の上）。現場名は、この顧客で前に入れた名前が候補に出る
-      { name: 'タイトル', type: 'text', max: 100, quick: true },
+      // v0.148.0：タイトルと現場名（内容の上。v0.149.0：タイトルは必須）。現場名は、この顧客で前に入れた名前が候補に出る
+      { name: 'タイトル', type: 'text', required: true, max: 100, quick: true },
       { name: '現場名', type: 'text', max: 100, quick: true, suggestFrom: 'activities' },
       { name: '内容', type: 'longtext', required: true, max: 5000, quick: true },
       { name: '案件ID', type: 'project' },
@@ -697,11 +697,11 @@ const ENTITIES = {
       { name: '機器ID', type: 'device', quick: true },
       { name: '種別', type: 'option', category: '修理種別', required: true, quick: true, chips: true },
       { name: '件名', type: 'text', required: true, max: 100, quick: true },
-      { name: '預かり品', type: 'text', max: 200, quick: true, suggest: REPAIR_ITEM_SUGGESTIONS },
+      { name: '預かり品', type: 'text', required: true, max: 200, quick: true, suggest: REPAIR_ITEM_SUGGESTIONS },
       // v0.133.0：型番・シリアル・担当は、いつも出す（機器を選ぶと、型番とシリアルは台帳から入る）
       { name: '型番', type: 'text', max: 100, quick: true },
-      { name: 'シリアル', type: 'text', max: 60, quick: true },
-      { name: '内容', type: 'longtext', max: 5000, quick: true },
+      { name: 'シリアル', type: 'text', required: true, max: 60, quick: true },
+      { name: '内容', type: 'longtext', required: true, max: 5000, quick: true },
       { name: 'ステータス', type: 'option', category: '修理のステータス', required: true, def: '受付', quick: true, chips: true },
       { name: '担当スタッフ', type: 'staff', def: 'me', quick: true },
       { name: '受付日', type: 'date', required: true, def: 'today' },
