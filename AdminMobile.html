@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.152.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -224,6 +224,7 @@ VIEWS.mmaint = function () {
   var devs = mmDevices(S.mm.cust);
   var todayCount = devs.filter(function (d) { return mmAgo((IDX.diag[d['機器ID']] || {})['受信日時']) === '今日'; }).length;
   var doneCount = devs.filter(function (d) { return mmDoneRec(d['機器ID']); }).length;
+  var sickCount = devs.filter(function (d) { var h = healthOf(d['機器ID']); return h && h.l !== 'good'; }).length;
   var list = devs.length ? '<div class="hits" id="mmDevList">' + devs.map(function (d) {
     var id = d['機器ID'], g = IDX.diag[id] || null, done = mmDoneRec(id);
     var when = g ? mmAgo(g['受信日時']) : '';
@@ -232,12 +233,13 @@ VIEWS.mmaint = function () {
       g && g['イベント重大'] !== '' ? '重大 ' + g['イベント重大'] : '', g && g['イベントエラー'] !== '' ? 'エラー ' + g['イベントエラー'] : ''].filter(function (x) { return x; }).join('・');
     var ago = g ? daysUntil(String(g['受信日時']).slice(0, 10)) : null;
     var cls = [done ? 'mmdone' : '', ago === 0 ? 'fresh0' : ago !== null && ago < 0 && ago >= -7 ? 'fresh7' : ''].filter(function (x) { return x; }).join(' ');
-    return '<button type="button" data-act="mmDev" data-id="' + esc(id) + '"' + (cls ? ' class="' + cls + '"' : '') + '><b>' + (done ? '✓ ' : '') + esc(devLabel(id) || id) +
+    // v0.152.0：健康スコアのアイコンを、機器名の前に出す（PC一覧と同じ色・点数）
+    return '<button type="button" data-act="mmDev" data-id="' + esc(id) + '"' + (cls ? ' class="' + cls + '"' : '') + '><b>' + (healthOf(id) ? healthBadgeHtml(id) + ' ' : '') + (done ? '✓ ' : '') + esc(devLabel(id) || id) +
       (when === '今日' ? ' ' + pill('今日', 'ok') : ago !== null && ago < 0 && ago >= -7 ? ' ' + pill(when, 'brand') : '') + (g && Number(g['イベント重大']) > 0 ? ' ' + pill('重大あり', 'danger') : '') + '</b><span>' + esc(sub) + '</span></button>';
   }).join('') + '</div>' : '<p class="empty">この顧客には、使っている機器がありません。</p>';
   return head('保守', '<button type="button" class="btn small" data-act="mmCust" data-id="">顧客を変える</button>') +
     '<section class="panel"><h2>' + esc(cname) + '</h2><div class="hpad">' +
-      '<div class="mmsum" id="mmSum">PC ' + devs.length + '台・今日の受信 ' + todayCount + '台・完了 ' + doneCount + '台</div>' + list + '</div></section>' +
+      '<div class="mmsum" id="mmSum">PC ' + devs.length + '台・今日の受信 ' + todayCount + '台・完了 ' + doneCount + '台' + (sickCount ? '・' + pill('要注意 ' + sickCount + '台', 'warn') : '') + '</div>' + list + '</div></section>' +
     '<section class="panel"><h2>終わったら</h2><div class="hpad"><p class="note">紙の報告書を写真で撮って、この顧客の保守の記録に付けます。</p>' +
       '<button type="button" class="btn primary" id="mmReport" data-act="mmReport">報告書を撮って終わる</button></div></section>';
 };
@@ -312,6 +314,7 @@ function mmDeviceHtml(id, cname, head) {
   return head('保守', '<button type="button" class="btn small" data-act="mmList">← 一覧へ</button>') +
     '<section class="panel"><h2>' + (done ? '✓ ' : '') + esc(devLabel(id) || id) + ' <span class="sub">' + esc(cname) + '</span></h2><div class="hpad mmcheck" id="mmDevBox">' +
       '<div class="note">' + esc([d['種類'], d['設置場所'], d['シリアル'], id].filter(function (x) { return x; }).join('・')) + '</div>' +
+      healthCardHtml(id) +
       diagHtml +
       '<div class="mmnote"><label for="mmNote"><b>備考</b>（この台でやったこと・気づいたこと）</label>' +
       '<textarea id="mmNote" data-mmnote="' + esc(id) + '" maxlength="5000" placeholder="例：Windows Update 適用、イベントエラーは既知のもの">' + esc(note) + '</textarea></div>' +
