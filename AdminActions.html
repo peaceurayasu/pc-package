@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.147.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.154.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1004,6 +1004,7 @@ var ACT = {
     var id = el.dataset.id || '';
     S.mm.cust = id; S.mm.dev = ''; S.mm.diag = null; S.mm.diagFor = '';
     if (id) noteRecentCust(id);
+    if (id && !S.scan) checkScan(true);       // v0.154.0：スキャン待ち・振り分け待ちを読んでおく
     render(); window.scrollTo(0, 0); armBack(); saveLocSoon();
   },
   mmDev: function (el) {
@@ -1061,6 +1062,34 @@ var ACT = {
       if (e && e.error === 'unauthorized') return;
       toast('「' + (devLabel(id) || id) + '」の完了を保存できませんでした。もう一度開いて押してください。' + (e && e.message ? '（' + e.message + '）' : ''), true);
     });
+  },
+  // v0.154.0：今日の保守の記録（無ければ作る）にスキャン待ちを作り、ドライブを開く案内を出す
+  mmScan: function (el) {
+    var cust = S.mm.cust;
+    if (!cust || el.dataset.busy) return;
+    el.dataset.busy = '1'; el.textContent = '準備しています…';
+    var rec = mmCustMaintRec(cust);
+    var ready = rec && !rec._pending ? Promise.resolve(rec)
+      : callSave('saveMaintenance', { data: { '顧客ID': cust, '実施日': S.D.today, '種別': S.D.maintKindRegular, '内容': mmSummaryText().replace('報告書を写真で添付', '報告書をスキャンで添付'), '担当スタッフ': S.D.me.name } })
+        .then(function (r) { upsert(S.D.maintenances, '実施ID', r.record); reindex(); noteSaved('maintenance', r.record); return r.record; });
+    ready.then(function (m) { return call('startScanWait', { maintenanceId: m['実施ID'] }); }).then(function (r) {
+      setScanState(r);
+      openModal('<header><h2>ドライブでスキャン</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+        '<div class="body"><ol class="scansteps"><li>下のボタンで、共通フォルダを Google ドライブで開きます</li><li>「＋」→「スキャン」で報告書を撮って、そのフォルダに保存します</li><li>このアプリに戻ると、保守の記録に付いたことをお知らせします（戻らなくても、1〜2分で付きます）</li></ol>' +
+        '<p class="note">スキャン待ちは30分です。続けて何枚保存しても、同じ保守の記録に付きます。</p></div>' +
+        '<footer><a class="btn primary" href="' + esc(r.folderUrl) + '" target="_blank" rel="noopener">Google ドライブを開く</a><span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button></footer>', true);
+    }).catch(function (e) {
+      delete el.dataset.busy;
+      if (S.view === 'mmaint' && !$('modals').children.length) mmRedraw();
+      failToast(e);
+    });
+  },
+  scanCheck: function () { checkScan(false); },
+  scanCancel: function (el) { call('cancelScanWait', { id: el.dataset.id }).then(setScanState).catch(failToast); },
+  scanAssign: function (el) {
+    if (el.dataset.busy) return;
+    el.dataset.busy = '1';
+    call('assignScanFile', { fileId: el.dataset.file, maintenanceId: el.dataset.target }).then(setScanState).catch(function (e) { delete el.dataset.busy; failToast(e); });
   },
   mmReport: function () {
     if (!S.mm.cust) return;

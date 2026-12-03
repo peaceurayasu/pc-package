@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.148.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.154.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -1048,6 +1048,14 @@ function saveSettings(params) {
         const picked = v.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
         picked.forEach(function (k) { if (known.indexOf(k) === -1) throw appError_('invalid', '「' + key + '」に、知らない種類が入っています。'); });
         v = known.filter(function (k) { return picked.indexOf(k) !== -1; }).join(',');
+      } else if (type === 'folder') {
+        // v0.154.0：Google ドライブのフォルダ。URL でも ID でもよく、ID にして残す。開けるかもここで確かめる
+        if (v) {
+          const fid = driveFolderId_(v);
+          if (!fid) throw appError_('invalid', '「' + key + '」は、Google ドライブのフォルダの URL（https://drive.google.com/drive/folders/…）を入れてください。');
+          try { DriveApp.getFolderById(fid).getName(); } catch (e) { throw appError_('invalid', '「' + key + '」のフォルダが開けません。このアプリを動かしているアカウントと、フォルダを共有してください。'); }
+          v = fid;
+        }
       } else if (type === 'start') {
         if (START_VIEWS.indexOf(v) === -1) throw appError_('invalid', '「' + key + '」は「' + START_VIEWS.join('」か「') + '」です。');
       }
