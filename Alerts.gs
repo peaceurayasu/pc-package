@@ -19,7 +19,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.148.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.150.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -285,14 +285,25 @@ function alertsActivity_(ctx) {
   return out;
 }
 
+// 期限の日付で並べる種類（判定値が「YYYY-MM-DD|…」で始まるもの）
+const ALERT_DUE_SORT = ['license', 'eset', 'renewal', 'rental', 'project', 'sales'];
+
 /** 設定で「出さない」にした種類を外して、並べる（画面・件数・通知メールのどれにも出ない） */
 function finishAlerts_(list, settings) {
   const hidden = hiddenAlertCategories_(settings);
   const out = list.filter(function (a) { return hidden.indexOf(a.category) === -1; });
   const order = {};
   ALERT_CATEGORIES.forEach(function (c, i) { order[c[0]] = i; });
+  // v0.150.0：期限のある種類は、同じ色・種類の中で期限の早い順（判定値の頭の日付）。それ以外は今までどおりキー順
+  const due = function (a) {
+    if (ALERT_DUE_SORT.indexOf(a.category) === -1) return '';
+    const m = /^\d{4}-\d{2}-\d{2}/.exec(a.sig);
+    return m ? m[0] : '9999-99-99';
+  };
   out.sort(function (a, b) {
-    return (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1) || (order[a.category] - order[b.category]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    const da = due(a), db = due(b);
+    return (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1) || (order[a.category] - order[b.category]) ||
+      (da < db ? -1 : da > db ? 1 : 0) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   });
   return out;
 }

@@ -142,6 +142,19 @@ test('要対応：出さない種類は外し、danger を先に、種類の順�
   assert.deepEqual(out.map((a) => a.key), ['disk:D1', 'license:L0', 'license:L1', 'repair:R1']);
 });
 
+test('要対応：ライセンスなど期限のある種類は、期限の早い順', () => {
+  const list = [
+    { key: 'license:L1', category: 'license', level: 'warn', sig: '2027-03-01|近い' },
+    { key: 'license:L2', category: 'license', level: 'warn', sig: '2027-01-15|近い' },
+    { key: 'license:L3', category: 'license', level: 'danger', sig: '2026-11-30|切れ' },
+    { key: 'license:L4', category: 'license', level: 'danger', sig: '2026-06-01|切れ' },
+    { key: 'repair:R2', category: 'repair', level: 'warn', sig: '受付' },
+    { key: 'repair:R1', category: 'repair', level: 'warn', sig: '修理中' }
+  ];
+  const out = plain(G.finishAlerts_(list, {}));
+  assert.deepEqual(out.map((a) => a.key), ['license:L4', 'license:L3', 'license:L2', 'license:L1', 'repair:R1', 'repair:R2']);
+});
+
 test('要対応：「対応済み」は、判定値が同じで、再表示日数のあいだだけ', () => {
   const alert = { sig: '2026-10-01|近い' };
   const state = { '判定値': '2026-10-01|近い', '対応済み日時': '2026-10-01 09:00' };
