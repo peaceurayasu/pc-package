@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -191,10 +191,10 @@ var PHONE_VIEWS = {
 //   （その機器の保守の記録を1件作る）→ ④ 最後に、紙の報告書を写真で撮って、顧客の保守の記録に付ける。
 // ===========================================================================
 var MM_SECURITY = /eset|イーセット|ウイルス|ウィルス|セキュリティ|security|antivirus|anti-virus|norton|ノートン|trend ?micro|トレンドマイクロ|mcafee|マカフィー|kaspersky|カスペルスキー|avast|bitdefender|sophos|defender/i;
-var MM_PC_KIND = /ノート|デスクトップ|^PC$|パソコン/;
+var MM_PC_KIND = PC_KIND;
 function mmDevices(customerId) {
   // v0.127.0：保守で見るのはPC（ノート・デスクトップ）だけ。「未使用」は出さない
-  return S.D.devices.filter(function (d) { return d['顧客ID'] === customerId && d['状況'] !== '廃棄' && d['状況'] !== '未使用' && MM_PC_KIND.test(String(d['種類'] || '')) && !d._pending; })
+  return S.D.devices.filter(function (d) { return d['顧客ID'] === customerId && isManagedPc(d) && !d._pending; })
     .sort(byDevStamp);      // 更新（機器を直した日時・収集ツールの受信日時の新しいほう）が新しい順（v0.36.0）
 }
 /** その機器の、今日の保守の記録（あれば） */
@@ -912,7 +912,7 @@ LISTS.customers = function () {
     var alert = !S.ready ? '<span class="sub">…</span>' : n ? pill('要対応 ' + n + '件', u ? 'danger' : 'warn') + (u ? '<span class="minor">急ぎ ' + u + '</span>' : '') : '';
     var meta = [c['地域'], c['電話']].filter(function (x) { return x; });
     return '<div' + attr + '><div class="cc-name"><b>' + esc(c['顧客名']) + '</b>' + (c['ふりがな'] ? '<span class="minor">' + esc(c['ふりがな']) + '</span>' : '') + '</div>' +
-      '<div class="cc-tags">' + contractPill(c['保守契約']) + (c['状態'] === '停止' ? ' ' + pill('停止') : '') + ' <span class="cc-dev">機器 ' + (IDX.devCount[id] || 0) + '台</span></div>' +
+      '<div class="cc-tags">' + contractPill(c['保守契約']) + (c['状態'] === '停止' ? ' ' + pill('停止') : '') + ' <span class="cc-dev">PC ' + (IDX.pcCount[id] || 0) + '台' + ((IDX.devCount[id] || 0) > (IDX.pcCount[id] || 0) ? '・機器 計' + IDX.devCount[id] + '台' : '') + '</span></div>' +
       (alert ? '<div class="cc-alert">' + alert + '</div>' : '') +
       (meta.length ? '<div class="cc-meta">' + esc(meta.join('・')) + '</div>' : '') + '</div>';
   });
@@ -1262,6 +1262,7 @@ function yearReportHtml(c, acts, reps, mnts) {
   // v0.127.1：保守契約あり＝「保守契約」が空でも「なし」でもない／定期保守＝「保守契約」が定期保守
   var isContract = !!c['保守契約'] && c['保守契約'] !== 'なし', isRegular = c['保守契約'] === D.maintKindRegular;
   var devs = D.devices.filter(function (d) { return d['顧客ID'] === c['顧客ID'] && d['状況'] === '使用中'; });
+  var nPc = mmDevices(c['顧客ID']).length;      // v0.151.0：保守の対象はPCなので、顧客カードの「PC ○台」と同じ数え方
   var mins = ya.map(actMinutes).filter(function (m) { return m !== null; });
   var avg = mins.length ? Math.round(mins.reduce(function (a, b) { return a + b; }, 0) / mins.length) : null;
   var maintMonths = {}; ym.forEach(function (m) { maintMonths[String(m['実施日']).slice(0, 7)] = true; });
@@ -1276,7 +1277,7 @@ function yearReportHtml(c, acts, reps, mnts) {
     '<p class="yr-lead">平素より保守サービスをご利用いただき、誠にありがとうございます。この1年間に私たちが行ったサポートの内容をまとめました。' + (isContract ? '今後の保守契約のご検討にお役立てください。' : '') + '</p>';
   // 2. 数字で見る1年
   html += '<section class="yr-sec"><h2>数字で見る1年</h2><div class="yr-kpis">' +
-    tile(devs.length, '台', '管理しているPC・機器') +
+    tile(nPc, '台', '管理しているPC') +
     tile(ya.length, '件', 'サポート対応') +
     tile(yr.length, '件', '修理・交換の手配', doneRep ? '完了 ' + doneRep + '件' : '') +
     (avg !== null ? tile(avg >= 60 ? (avg / 60).toFixed(1) : avg, avg >= 60 ? '時間' : '分', '1件あたりの対応時間（平均）') : '') +

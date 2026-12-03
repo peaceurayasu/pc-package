@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -268,13 +268,18 @@ function devLabel(id) {
 function isOpenActivity(a) { return a['ステータス'] !== S.D.activityDone; }
 function isOpenRepair(r) { return r['ステータス'] !== S.D.repairDone; }
 
+// v0.151.0：「管理しているPC」の数え方を1つにする（顧客カード・1年の振り返り・月次の保守で同じ）。
+//   PC（ノート・デスクトップ）で、廃棄・未使用でないもの
+var PC_KIND = /ノート|デスクトップ|^PC$|パソコン/;
+function isManagedPc(d) { return d['状況'] !== '廃棄' && d['状況'] !== '未使用' && PC_KIND.test(String(d['種類'] || '')); }
 function reindex() {
   var D = S.D;
-  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
+  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, pcCount: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
   D.customers.forEach(function (c) { IDX.cust[c['顧客ID']] = c; });
   D.devices.forEach(function (d) {
     IDX.dev[d['機器ID']] = d;
     if (d['状況'] !== '廃棄') IDX.devCount[d['顧客ID']] = (IDX.devCount[d['顧客ID']] || 0) + 1;
+    if (!d._pending && isManagedPc(d)) IDX.pcCount[d['顧客ID']] = (IDX.pcCount[d['顧客ID']] || 0) + 1;
   });
   D.licenses.forEach(function (l) { IDX.lic[l['ライセンスID']] = l; });
   D.activities.forEach(function (a) { if (isOpenActivity(a)) IDX.openAct[a['顧客ID']] = (IDX.openAct[a['顧客ID']] || 0) + 1; });
