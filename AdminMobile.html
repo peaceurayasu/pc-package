@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.155.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.156.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -400,6 +400,7 @@ function mmLoadDiag(id) {
     if (S.mm.loading === id) S.mm.loading = '';
     if (S.mm.dev !== id) return;
     S.mm.diagFor = id; S.mm.diag = r.diagnostics || null;
+    if (S.mm.diag && S.mm.diag['レポート添付ID']) prefetchReportPdf(S.mm.diag['レポート添付ID']);     // v0.156.0
     if (S.view === 'mmaint' && !$('modals').children.length) mmRedraw();
   }).catch(function (e) {
     if (S.mm.loading === id) S.mm.loading = '';

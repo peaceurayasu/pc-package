@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.155.0"; }
+:root { --file-version: "@file-version 0.156.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -235,6 +235,8 @@ td.clamp > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orien
 .dialog.wide { max-width: min(1000px, 96vw); width: 96vw; }
 .rptbody { padding: 0; }
 .rptframe { display: block; width: 100%; height: 70vh; border: 0; background: #fff; }
+.rptwait { padding: 40px 16px; text-align: center; }
+@media (max-width: 600px) { .rptframe { height: calc(100dvh - 150px); } }
 .tile.attn { border-color: #e9b4b0; box-shadow: inset 3px 0 0 var(--danger); }
 .tile .tsub { font-size: 12px; } .tile .tsub.hot { color: var(--danger); font-weight: 700; }
 .acust { display: inline-block; margin-right: 8px; color: var(--muted); font-size: 12px; }

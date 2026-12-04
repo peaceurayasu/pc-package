@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.153.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.156.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -263,7 +263,7 @@ function receiveReport_(customerId, payload, tokenless) {
       .sort(function (a, b) { return String(b['登録日時']) < String(a['登録日時']) ? -1 : String(b['登録日時']) > String(a['登録日時']) ? 1 : b._row - a._row; })
       .slice(REPORT_KEEP_PER_DEVICE)
       .sort(function (a, b) { return b._row - a._row; });
-    olds.forEach(function (r) { trashFile_(r['DriveファイルID']); deleteRecord_(SHEET_ATTACH, r._row); });
+    olds.forEach(function (r) { trashFile_(r['DriveファイルID']); trashReportPdf_(r['添付ID']); deleteRecord_(SHEET_ATTACH, r._row); });
     logAudit_('収集レポート受信', id, customerId, '', '', name, '収集ツール');
     return { deviceId: deviceId, attachmentId: id };
   });
@@ -289,6 +289,50 @@ function getDiagReport(params) {
     try { html = DriveApp.getFileById(String(row['DriveファイルID'])).getBlob().getDataAsString('UTF-8'); }
     catch (e) { throw appError_('notfound', 'レポートのファイルが見つかりません（ドライブから消された可能性があります）。'); }
     return { id: String(row['添付ID']), deviceId: String(row['対象ID']), name: String(row['ファイル名']), at: String(row['登録日時']), html: html.replace(/^\uFEFF/, '') };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// レポートの PDF（v0.156.0）
+//   「レポートを見る」で、すぐ PDF のプレビューを出すため、収集ツールの HTML を PDF にして添付のフォルダに置く。
+//   名前は「レポート_添付ID.pdf」。1回作れば、次からはそれを使う（新しいレポートが届いたら、古い PDF は消す）。
+// ---------------------------------------------------------------------------
+function reportPdfName_(attachId) { return 'レポート_' + String(attachId) + '.pdf'; }
+
+function trashReportPdf_(attachId) {
+  try {
+    const it = filesFolder_().getFilesByName(reportPdfName_(attachId));
+    while (it.hasNext()) it.next().setTrashed(true);
+  } catch (e) { /* 無ければそれでよい */ }
+}
+
+/** レポートの PDF（無ければ作る）。@param {{token:string, id:string}} params */
+function getDiagReportPdf(params) {
+  return api_(function () {
+    const p = params || {};
+    requireSession_(p.token);
+    const row = attachById_(p.id);
+    if (!row || row['対象区分'] !== REPORT_TARGET_LABEL) throw appError_('notfound', 'レポートが見つかりません。');
+    const shared = getSettings_()['添付をリンクで共有する'] !== NO;
+    // リンクで共有しない設定だと、スマホでプレビューが開けないので、今までの HTML の表示にする
+    if (!shared) return { id: String(row['添付ID']), shared: false };
+    const folder = filesFolder_(), name = reportPdfName_(row['添付ID']);
+    const found = folder.getFilesByName(name);
+    let file = found.hasNext() ? found.next() : null;
+    if (!file) {
+      let html;
+      try { html = DriveApp.getFileById(String(row['DriveファイルID'])).getBlob().getDataAsString('UTF-8'); }
+      catch (e) { throw appError_('notfound', 'レポートのファイルが見つかりません（ドライブから消された可能性があります）。'); }
+      html = html.replace(/^\uFEFF/, '').replace(/<script[\s\S]*?<\/script\s*>/gi, '');
+      const pdf = Utilities.newBlob(html, 'text/html', 'report.html').getAs('application/pdf').setName(name);
+      file = folder.createFile(pdf);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    }
+    const fid = file.getId();
+    return {
+      id: String(row['添付ID']), deviceId: String(row['対象ID']), at: String(row['登録日時']), shared: true,
+      previewUrl: 'https://drive.google.com/file/d/' + fid + '/preview', viewUrl: 'https://drive.google.com/file/d/' + fid + '/view'
+    };
   });
 }
 

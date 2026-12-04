@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.156.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1460,7 +1460,33 @@ function reportBtnHtml(g) {
     (g['レポート受信日時'] ? '<small>（' + esc(String(g['レポート受信日時']).slice(5, 16)) + '）</small>' : '') + '</button>';
 }
 /** レポートを、スクリプトを動かさない枠の中に出す。印刷もできる */
+// v0.156.0：「レポートを見る」は、すぐ PDF のプレビューを出す（窓を先に開き、PDF ができたら中に出す）。
+//   PDF はサーバーが1回作れば残る。保守の画面では、機器を開いた時に裏で用意しておく（押した時にすぐ出る）。
+//   設定「添付をリンクで共有する」が「いいえ」の時は、スマホでプレビューが開けないので、今までの HTML の表示にする。
+var RPT_PDF = {};
+function reportPdf(id) {
+  if (!RPT_PDF[id]) RPT_PDF[id] = call('getDiagReportPdf', { id: id }, true).catch(function (e) { delete RPT_PDF[id]; throw e; });
+  return RPT_PDF[id];
+}
+function prefetchReportPdf(id) { if (id && !RPT_PDF[id]) reportPdf(id).catch(function () {}); }
 function openDiagReport(id) {
+  var wrap = openModal('<header><h2>収集ツールのレポート <span class="sub" id="rptSub"></span></h2>' +
+    '<button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+    '<div class="body rptbody" id="rptBody"><p class="note rptwait">PDF を用意しています…（はじめての時だけ、数秒かかります）</p></div>' +
+    '<footer><a class="btn" id="rptOpen" target="_blank" rel="noopener" hidden>ドライブで開く・印刷</a><span class="grow"></span><button type="button" class="btn primary" data-act="closeModal">閉じる</button></footer>');
+  wrap.querySelector('.dialog').classList.add('wide');
+  return reportPdf(id).then(function (r) {
+    if (!wrap.isConnected) return;
+    if (!r.shared) { closeModal(wrap.querySelector('.x')); return openDiagReportHtml(id); }
+    wrap.querySelector('#rptSub').textContent = (devLabel(r.deviceId) || r.deviceId) + '　' + r.at;
+    wrap.querySelector('#rptBody').innerHTML = '<iframe class="rptframe" title="収集ツールのレポート（PDF）" src="' + esc(r.previewUrl) + '" allow="fullscreen"></iframe>';
+    var a = wrap.querySelector('#rptOpen'); a.href = r.viewUrl; a.hidden = false;
+  }).catch(function (e) {
+    if (wrap.isConnected) closeModal(wrap.querySelector('.x'));
+    throw e;
+  });
+}
+function openDiagReportHtml(id) {
   return call('getDiagReport', { id: id }).then(function (r) {
     var wrap = openModal('<header><h2>' + esc('収集ツールのレポート') + ' <span class="sub">' + esc(devLabel(r.deviceId) || r.deviceId) + '　' + esc(r.at) + '</span></h2>' +
       '<button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
