@@ -1,8 +1,8 @@
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.159.0';   // このファイルの版（差し替え漏れの確かめ）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.160.0';   // このファイルの版（差し替え漏れの確かめ）
 /**
  * スキャンした保守の報告書を、その場で保守の記録に付ける（v0.154.0）
  *
- *   1. スマホの保守画面で「ドライブでスキャン」を押す → この顧客の今日の保守の記録に「スキャン待ち」を作る（30分）
+ *   1. スマホの保守画面で「ドライブでスキャン」を押す → この顧客の今日の保守の記録に「スキャン待ち」を作る（10分）
  *   2. Google ドライブのアプリで、共通のフォルダにスキャンを保存する
  *   3. 1分ごとのトリガー（スキャン待ちがある間だけ動く）か、画面に戻った時の確かめで、
  *      フォルダに新しく入ったPDF・画像を見つけ、待っている保守の記録に添付する（ファイルは添付のフォルダへコピー。元はそのまま）
@@ -16,7 +16,7 @@ const SCAN_WAIT_PROPERTY = 'SCAN_WAITS';
 const SCAN_INBOX_PROPERTY = 'SCAN_INBOX';
 const SCAN_DONE_PROPERTY = 'SCAN_DONE_FILES';
 const SCAN_TRIGGER_FUNCTION = 'runScanWatch';
-const SCAN_WAIT_MINUTES = 30;          // スキャン待ちの長さ
+const SCAN_WAIT_MINUTES = 10;          // スキャン待ちの長さ（v0.160.0：30分→10分）
 const SCAN_EARLY_SECONDS = 120;        // ボタンを押す少し前に保存したものも拾う
 const SCAN_DONE_MAX = 300;             // 取り込んだファイルIDを覚えておく数
 const SCAN_INBOX_HOURS = 48;           // 振り分け待ちを残す時間
@@ -165,7 +165,7 @@ function scanStateForClient_(res) {
 /**
  * スキャン待ちを作る。@param {{token:string, customerId:string, summary:string, maintenanceId:string}} params
  *   v0.159.0：今日の保守の記録（顧客ごと・機器なし）が無ければ、ここで作る（画面からの呼び出しを1回にして、待ちを短く）。
- *   同じ保守の記録の待ちがあれば、30分延ばすだけ。
+ *   同じ保守の記録の待ちがあれば、10分延ばすだけ。
  */
 function startScanWait(params) {
   return api_(function () {
@@ -173,9 +173,15 @@ function startScanWait(params) {
     const me = requireSession_(p.token);
     const folderId = driveFolderId_(getSettings_()['報告書スキャンのフォルダ']);
     if (!folderId) throw appError_('setup', '設定「報告書スキャンのフォルダ」が空です。管理者に、スキャンを保存する共通フォルダのURLを入れてもらってください。');
-    let created = null, maintId = cleanText_(p.maintenanceId);
+    let created = null, maintId = cleanText_(p.maintenanceId), staleId = '';
+    const cid = cleanText_(p.customerId), today = todayYmd_();
+    // v0.160.0：画面が覚えていた記録が、もう無い（別の画面で消した・スマホの控えが古い）時は、使わずに探し直す
+    if (maintId) {
+      const given = findById_(SHEET_MAINT, '実施ID', maintId);
+      if (!given || (cid && String(given['顧客ID']) !== cid)) { staleId = maintId; maintId = ''; }
+    }
     if (!maintId) {
-      const cid = cleanText_(p.customerId), today = todayYmd_();
+      if (!cid || !findById_(SHEET_CUSTOMERS, '顧客ID', cid)) throw appError_('notfound', '顧客が見つかりません。画面を更新してから、もう一度押してください。');
       const have = readTable_(SHEET_MAINT).rows.filter(function (m) { return String(m['顧客ID']) === cid && String(m['実施日']) === today && !m['機器ID']; })[0];
       if (have) maintId = String(have['実施ID']);
       else {
@@ -206,6 +212,7 @@ function startScanWait(params) {
     try { ensureScanTrigger_(); } catch (e) { console.error('スキャンの見張りを作れません: ' + e); }    // 作れなくても、画面に戻った時の確かめで付く
     out.maintenanceId = maintId;
     if (created) out.record = created;
+    if (staleId) out.staleId = staleId;
     return out;
   });
 }
