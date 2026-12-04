@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.155.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -272,6 +272,19 @@ function isOpenRepair(r) { return r['ステータス'] !== S.D.repairDone; }
 //   PC（ノート・デスクトップ）で、廃棄・未使用でないもの
 var PC_KIND = /ノート|デスクトップ|^PC$|パソコン/;
 function isManagedPc(d) { return d['状況'] !== '廃棄' && d['状況'] !== '未使用' && PC_KIND.test(String(d['種類'] || '')); }
+/**
+ * v0.158.0：その月の保守が「完了」の顧客 {顧客ID: 実施日}。
+ *   完了＝その月の保守の記録に、報告書（スキャン・写真）が付いたもの。PCごとに「この台は完了」を押しただけでは、まだ完了にしない。
+ *   regularOnly … 種別が「定期保守」の記録だけを見る
+ */
+function maintDoneMap(month, regularOnly) {
+  var out = {};
+  S.D.maintenances.forEach(function (m) {
+    if (String(m['実施日']).slice(0, 7) !== month || (regularOnly && m['種別'] !== S.D.maintKindRegular)) return;
+    if (photoCount('maintenance', m['実施ID']) > 0 && (!out[m['顧客ID']] || out[m['顧客ID']] < m['実施日'])) out[m['顧客ID']] = m['実施日'];
+  });
+  return out;
+}
 function reindex() {
   var D = S.D;
   IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, pcCount: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
@@ -818,7 +831,7 @@ var prefetchTimer = null;
 function viewNeed(view, sub) {
   var ph = isPhone();
   switch (view) {
-    case 'customers': return ph ? (pcByCust() ? ['alert', 'mnt'] : []) : ['alert', 'misc', 'mnt', 'win'];      // スマホの機器の一覧は、機器だけで出せる（要対応は、後から）
+    case 'customers': return ph ? (pcByCust() ? ['alert', 'mnt', 'misc'] : []) : ['alert', 'misc', 'mnt', 'win'];      // misc：写真の数（保守の完了＝報告書ありの判定。v0.158.0）      // スマホの機器の一覧は、機器だけで出せる（要対応は、後から）
     case 'customer': return (sub === 'devices' || sub === 'portal' || sub === 'receiver') ? [] : ['act', 'rep', 'lic', 'mnt', 'misc'];
     case 'activities': return ['act'];
     case 'repairs': return ['rep'];
@@ -827,7 +840,7 @@ function viewNeed(view, sub) {
     case 'projects': return ['misc'];
     case 'makers': return ['misc'];
     case 'settings': return ['misc'];
-    case 'mmaint': return ['mnt', 'diag', 'lic'];
+    case 'mmaint': return ['mnt', 'diag', 'lic', 'misc'];      // misc：写真の数（報告書が付いたら完了。v0.158.0）
     case 'meeting': return ['act', 'rep', 'mnt', 'lic', 'misc'];      // ミーティングが使うぶんだけ（v0.95.0。要対応・Windows情報・収集ツールは使わない）
     case 'home': case 'devices': case 'audit': return [];
     default: return ALL_GROUPS;       // ミーティングなど、全部を使う画面

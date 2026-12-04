@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.148.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -1093,8 +1093,7 @@ function mtgOpenListHtml(kind) {
 }
 /** 今月の定期保守の実施状況（有効な定期保守の顧客のうち、今月やった・まだの顧客）。① のタイルと、その下の「まだの顧客」の帯で使う（v0.72.0） */
 function mtgMaintState() {
-  var D = S.D, month = D.today.slice(0, 7), done = {};
-  D.maintenances.forEach(function (m) { if (m['種別'] === D.maintKindRegular && String(m['実施日']).slice(0, 7) === month) done[m['顧客ID']] = 1; });
+  var D = S.D, month = D.today.slice(0, 7), done = maintDoneMap(month, true);      // v0.158.0：報告書が付いた定期保守だけを「済み」に
   var regular = D.customers.filter(function (cu) { return cu['状態'] === '有効' && cu['保守契約'] === D.maintKindRegular; });
   var todo = regular.filter(function (cu) { return !done[cu['顧客ID']]; });
   return { month: Number(month.slice(5)), total: regular.length, doneN: regular.length - todo.length, todo: todo, pct: regular.length ? Math.round((regular.length - todo.length) / regular.length * 100) : 0 };

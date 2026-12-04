@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.157.0"; }
+:root { --file-version: "@file-version 0.158.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -975,6 +975,8 @@ label.btn.scanfile { display: inline-flex; align-items: center; cursor: pointer;
 .scaninbox:first-of-type { border-top: 0; }
 
 .scanwait a.btn, .scaninbox a { text-decoration: none; }
+.mmdonebox { background: var(--ok-soft); color: var(--ok); border-radius: 10px; padding: 10px 12px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
+.mmdonebox .link { font-weight: 400; }
 .mmfinish { width: 100%; min-height: 48px; justify-content: center; font-size: 15px; }
 .scansteps { margin: 0 0 8px; padding-left: 1.4em; line-height: 1.7; }
 .hits button.mmdone { background: #f1f8f1; }

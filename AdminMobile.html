@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.157.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -256,16 +256,18 @@ var NO_DRIVE_KEY = 'pcpkg_nodrive';
 function mmUseDrive() { return !!S.D.settings['報告書スキャンのフォルダ'] && keepGet(NO_DRIVE_KEY) !== '1'; }
 function mmScanHtml(customerId) {
   var sc = S.scan || { waits: [], inbox: [] };
+  var rec = mmCustMaintRec(customerId), got = rec && !rec._pending ? photoCount('maintenance', rec['実施ID']) : 0;
+  var doneNote = got ? '<div class="mmdonebox" id="mmMaintDone">✓ 報告書が付いて、今日の保守は完了です（' + got + '件）<button type="button" class="link" data-act="editRecord:maintenance" data-id="' + esc(rec['実施ID']) + '">記録を開く</button></div>' : '';
   var w = mmUseDrive() ? sc.waits.filter(function (x) { return x.customerId === customerId; })[0] : null;
   if (!w) {
     var drive = mmUseDrive();
-    return '<p class="note">' + (drive ? '報告書を Google ドライブでスキャンして共通フォルダに保存すると、1〜2分でこの顧客の今日の保守の記録に付きます。'
+    return doneNote + '<p class="note">' + (got ? '報告書を足す時も、同じボタンで付けられます。' : drive ? '報告書を Google ドライブでスキャンして共通フォルダに保存すると、1〜2分でこの顧客の今日の保守の記録に付きます。'
       : 'この端末では、報告書を写真で撮って、この顧客の今日の保守の記録に付けます。') + '</p>' +
       '<button type="button" class="btn primary mmfinish" id="mmScan" data-act="mmScan">📄 GoogleDriveでスキャンして完了</button>' +
       (!drive && S.D.settings['報告書スキャンのフォルダ'] ? '<p class="note"><button type="button" class="link" data-act="mmDriveBack">Google ドライブのアプリを入れた → スキャンに戻す</button></p>' : '');
   }
   var left = Math.max(0, Math.ceil((w.until - Date.now()) / 60000));
-  return '<div class="scanwait" id="mmScanWait"><b>📄 スキャン待ち</b><span>' + esc(scanHm(w.at)) + 'から・あと' + left + '分（' + esc(w.staff) + '）</span>' +
+  return doneNote + '<div class="scanwait" id="mmScanWait"><b>📄 スキャン待ち</b><span>' + esc(scanHm(w.at)) + 'から・あと' + left + '分（' + esc(w.staff) + '）</span>' +
     '<p class="note">共通フォルダに保存すると、自動でこの保守の記録に付きます。何枚でも続けて保存できます。</p>' +
     '<div class="row"><a class="btn primary" href="' + esc(sc.folderUrl) + '" target="_blank" rel="noopener">Google ドライブを開く</a>' +
     '<button type="button" class="btn" data-act="scanCheck">今すぐ確かめる</button>' +
@@ -287,6 +289,7 @@ function mmScanInboxHtml() {
 function setScanState(r) {
   S.scan = { waits: r.waits || [], inbox: r.inbox || [], folderUrl: r.folderUrl || '' };
   if (r.attached && r.attached.length) {
+    r.attached.forEach(function (a) { bumpPhotoCount('maintenance', a.targetId, 1); });      // v0.158.0：付いた時点で「完了」に
     var names = r.attached.map(function (a) { return custName(a.customerId); }).filter(function (n, i, all) { return all.indexOf(n) === i; });
     toast('📄 報告書のスキャンを ' + names.join('・') + ' の保守の記録に付けました（' + r.attached.length + '件）');
   }
@@ -313,7 +316,8 @@ function mmCustListHtml() {
   var all = S.D.customers.filter(function (c) { return c['状態'] !== '無効' || recent.indexOf(c['顧客ID']) !== -1; });
   var rows, month = String(S.D.today).slice(0, 7);
   // 今月もう保守をした顧客は、普段の一覧には出さない（名前で探せば出る。v0.35.0）
-  var doneThisMonth = function (c) { return String(IDX.lastMaint[c['顧客ID']] || '').slice(0, 7) === month; };
+  var doneMap = maintDoneMap(month, false);
+  var doneThisMonth = function (c) { return !!doneMap[c['顧客ID']]; };      // v0.158.0：報告書が付いたら「今月済み」
   var hiddenN = 0;
   if (text) rows = all.filter(function (c) { return textMatch(text, [c['顧客名'], c['ふりがな'], c['顧客ID']]); });
   else {
@@ -941,8 +945,7 @@ function regularMaintHtml() {
   var targets = D.customers.filter(function (c) { return c['状態'] === '有効' && c['保守契約'] === D.maintKindRegular; })
     .sort(function (a, b) { return cmp(a['ふりがな'] || a['顧客名'], b['ふりがな'] || b['顧客名']); });
   if (!targets.length) return '';
-  var done = {};
-  D.maintenances.forEach(function (m) { if (m['種別'] === D.maintKindRegular && String(m['実施日']).slice(0, 7) === month) done[m['顧客ID']] = m['実施日']; });
+  var done = maintDoneMap(month, true);      // v0.158.0：報告書が付いた定期保守だけを「済み」にする
   var left = targets.filter(function (c) { return !done[c['顧客ID']]; });
   var n = targets.length - left.length, pct = Math.round(n * 100 / targets.length);
   // 全社おわったら、ねぎらいの言葉だけ（数字・棒・印を重ねて出さない）
