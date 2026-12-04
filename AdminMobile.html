@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.161.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -282,14 +282,16 @@ function mmScanInboxHtml() {
     '<p class="note">同じ時間に別の顧客でもスキャン待ちがあったので、どちらのものか選んでください。</p>' +
     list.map(function (x) {
       return '<div class="scaninbox"><div><b>' + esc(x.name) + '</b> <span class="sub">' + esc(scanHm(x.created)) + ' 保存</span> <a href="' + esc(x.url) + '" target="_blank" rel="noopener">開いて見る</a></div><div class="row">' +
-        x.cands.map(function (c) { return '<button type="button" class="btn small primary" data-act="scanAssign" data-file="' + esc(x.fileId) + '" data-target="' + esc(c.targetId) + '">' + esc(c.custName || c.customerId) + ' に付ける</button>'; }).join('') +
-        '<button type="button" class="btn small" data-act="scanAssign" data-file="' + esc(x.fileId) + '" data-target="">付けない</button></div></div>';
+        x.cands.map(function (c) { return '<button type="button" class="btn small primary" data-act="scanAssign" data-file="' + esc(x.fileId) + '" data-cust="' + esc(c.customerId) + '">' + esc(c.custName || c.customerId) + ' に付ける</button>'; }).join('') +
+        '<button type="button" class="btn small" data-act="scanAssign" data-file="' + esc(x.fileId) + '" data-cust="">付けない</button></div></div>';
     }).join('') + '</div></section>';
 }
 function setScanState(r) {
   S.scan = { waits: r.waits || [], inbox: r.inbox || [], folderUrl: r.folderUrl || '' };
   if (r.attached && r.attached.length) {
     r.attached.forEach(function (a) { bumpPhotoCount('maintenance', a.targetId, 1); });      // v0.158.0：付いた時点で「完了」に
+    // v0.161.0：サーバーが保守の記録を作って付けた時（画面にまだ無い記録）は、読み直す
+    if (r.attached.some(function (a) { return !S.D.maintenances.some(function (m) { return m['実施ID'] === a.targetId; }); }) && typeof autoRefresh === 'function') autoRefresh(true);
     var names = r.attached.map(function (a) { return custName(a.customerId); }).filter(function (n, i, all) { return all.indexOf(n) === i; });
     toast('📄 報告書のスキャンを ' + names.join('・') + ' の保守の記録に付けました（' + r.attached.length + '件）');
   }

@@ -576,24 +576,24 @@ test('スキャン：フォルダのURL・IDからフォルダIDを取り出す'
   assert.equal(G.driveFolderId_(''), '');
 });
 
-test('スキャン：待ちが1つなら付け、時間の重なる待ちが2つ以上なら振り分け待ち', () => {
+test('スキャン：待ちが1つなら付け、別の顧客の待ちが重なった時だけ振り分け待ち', () => {
   const t0 = Date.UTC(2026, 11, 3, 1, 0, 0);
   const min = 60 * 1000;
   const waits = [
-    { id: 'a', targetId: 'M1', at: t0, until: t0 + 30 * min },
-    { id: 'b', targetId: 'M2', at: t0 + 20 * min, until: t0 + 50 * min },
-    { id: 'c', targetId: 'M1', at: t0 + 5 * min, until: t0 + 35 * min }       // 同じ記録への待ちは1つとして数える
+    { id: 'a', customerId: 'C1', targetId: 'M1', at: t0, until: t0 + 10 * min },
+    { id: 'b', customerId: 'C2', targetId: 'M2', at: t0 + 8 * min, until: t0 + 18 * min },
+    { id: 'c', customerId: 'C1', targetId: 'M9', at: t0 + 2 * min, until: t0 + 12 * min }   // 同じ顧客は1つ（新しいほう）
   ];
   const files = [
-    { created: t0 + 3 * min },      // M1 だけ
-    { created: t0 + 25 * min },     // M1 と M2 → 振り分け
-    { created: t0 + 45 * min },     // M2 だけ
+    { created: t0 + 1 * min },      // C1 の a と c（c は2分前から拾う）→ 新しい c
+    { created: t0 + 9 * min },      // C1 と C2 → 振り分け
+    { created: t0 + 15 * min },     // C2 だけ
     { created: t0 - 10 * min },     // 押す前（2分より前）→ 見送り
-    { created: t0 - 1 * min }       // 押す少し前 → M1
+    { created: t0 + 3 * min }       // C1 の a と c → 新しい c
   ];
   const m = plain(G.matchScanFiles_(waits, files));
-  assert.deepEqual(m.assign.map((p) => [p[0], p[1].targetId]), [[0, 'M1'], [2, 'M2'], [4, 'M1']]);
-  assert.deepEqual(m.ambiguous.map((p) => [p[0], p[1].map((w) => w.targetId)]), [[1, ['M1', 'M2']]]);
+  assert.deepEqual(m.assign.map((p) => [p[0], p[1].targetId]), [[0, 'M9'], [2, 'M2'], [4, 'M9']]);
+  assert.deepEqual(m.ambiguous.map((p) => [p[0], p[1].map((w) => w.customerId).sort()]), [[1, ['C1', 'C2']]]);
 });
 
 test('スキャン：期限の切れた待ちと、古い振り分け待ちは外す', () => {

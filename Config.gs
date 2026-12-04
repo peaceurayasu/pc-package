@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.160.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.161.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.160.0';
+const APP_VERSION = '0.161.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,22 +16,22 @@ const APP_VERSION = '0.160.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
-  'AdminActions.html': '0.160.0',
+  'AdminActions.html': '0.161.0',
   'AdminCore.html': '0.158.0',
   'AdminCss.html': '0.159.0',
-  'AdminMobile.html': '0.158.0',
+  'AdminMobile.html': '0.161.0',
   'AdminModals.html': '0.156.0',
   'AdminViews.html': '0.158.0',
   'Alerts.gs': '0.150.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.160.0',
+  'Config.gs': '0.161.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.148.0',
   'Receiver.gs': '0.156.0',
   'Records.gs': '0.154.0',
-  'Scan.gs': '0.160.0',
+  'Scan.gs': '0.161.0',
   'Setup.gs': '0.138.0'
 };
 const APP_NAME = '管理システム';

@@ -1,4 +1,4 @@
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.160.0';   // このファイルの版（差し替え漏れの確かめ）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.161.0';   // このファイルの版（差し替え漏れの確かめ）
 /**
  * スキャンした保守の報告書を、その場で保守の記録に付ける（v0.154.0）
  *
@@ -49,7 +49,7 @@ function pruneScanState_(waits, inbox, nowMs) {
 /**
  * 新しいファイルを、どのスキャン待ちのものか決める（テストできるように、ドライブを使わない形で）。
  *   ファイルの作成時刻が「押す少し前〜待ちの終わり」に入るスキャン待ちが、1つなら付ける・2つ以上なら振り分け待ち・無ければ見送る。
- *   同じ保守の記録への待ちが重なっていても、1つとして数える。
+ *   v0.161.0：同じ顧客の待ちが重なっていても、1つとして数える（新しいほうを使う）。迷うのは、別の顧客の待ちが重なった時だけ。
  * @return {{assign: Array<[number, Object]>, ambiguous: Array<[number, Object[]]>}}
  */
 function matchScanFiles_(waits, files) {
@@ -57,8 +57,11 @@ function matchScanFiles_(waits, files) {
   files.forEach(function (f, i) {
     const hit = [];
     waits.forEach(function (w) {
-      if (f.created >= w.at - SCAN_EARLY_SECONDS * 1000 && f.created <= w.until &&
-          !hit.some(function (h) { return h.targetId === w.targetId; })) hit.push(w);
+      if (f.created < w.at - SCAN_EARLY_SECONDS * 1000 || f.created > w.until) return;
+      const key = w.customerId || w.targetId;
+      const k = hit.map(function (h) { return h.customerId || h.targetId; }).indexOf(key);
+      if (k === -1) hit.push(w);
+      else if (w.at > hit[k].at) hit[k] = w;
     });
     if (hit.length === 1) out.assign.push([i, hit[0]]);
     else if (hit.length > 1) out.ambiguous.push([i, hit]);
@@ -74,9 +77,36 @@ function deleteScanTrigger_() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === SCAN_TRIGGER_FUNCTION) ScriptApp.deleteTrigger(t); });
 }
 
+/**
+ * v0.161.0：スキャンを付ける保守の記録（ロックの中で呼ぶ）。
+ *   ① 覚えていた記録（その顧客のもの）② その顧客の今日の記録（機器なし）③ 無ければ作る。
+ *   記録の番号だけに頼らない（別の画面で消した・スマホの控えが古い・古い待ちが残っている、でも止まらない）
+ * @return {Object} 保守の行（作った時は _created: true）
+ */
+function scanMaintRow_(customerId, wantId, staff, summary) {
+  const cid = String(customerId || '');
+  if (wantId) {
+    const r = findById_(SHEET_MAINT, '実施ID', wantId);
+    if (r && (!cid || String(r['顧客ID']) === cid)) return r;
+  }
+  if (!cid || !findById_(SHEET_CUSTOMERS, '顧客ID', cid)) throw appError_('notfound', '顧客が見つかりません。画面を更新してから、もう一度押してください。');
+  const today = todayYmd_();
+  const have = readTable_(SHEET_MAINT).rows.filter(function (m) { return String(m['顧客ID']) === cid && String(m['実施日']) === today && !m['機器ID']; });
+  if (have.length) return have[have.length - 1];
+  const ent = ENTITIES.maintenance, now = nowStamp_();
+  const rec = {
+    '実施ID': nextId_(ent.sheet, ent.idField, ent.prefix, ent.digits), '顧客ID': cid, '機器ID': '', '実施日': today, '種別': MAINT_KIND_REGULAR,
+    '担当スタッフ': staff || '', '内容': String(summary || '保守の報告書をスキャンで添付').slice(0, 2000), '登録日時': now, '更新日時': now
+  };
+  appendRecord_(SHEET_MAINT, rec);
+  logAudit_(ent.label + '追加', rec['実施ID'], cid, '', '', 'スキャンの準備', staff || '');
+  return Object.assign({ _created: true }, rec);
+}
+
 /** ドライブのファイルを、保守の記録の添付にする（コピーを添付のフォルダへ） */
 function attachScanFile_(file, wait) {
-  const t = photoTarget_('maintenance', wait.targetId);
+  const row = scanMaintRow_(wait.customerId, wait.targetId, wait.staff, '');
+  const t = { label: PHOTO_TARGETS.maintenance[2], id: String(row['実施ID']), customerId: String(row['顧客ID']) };
   const have = photoRows_(t.label, t.id).length;
   if (have >= PHOTO_MAX_PER_RECORD) throw appError_('invalid', '1つの記録に付けられる添付ファイルは' + PHOTO_MAX_PER_RECORD + '件までです。');
   const mime = String(file.getMimeType());
@@ -173,46 +203,31 @@ function startScanWait(params) {
     const me = requireSession_(p.token);
     const folderId = driveFolderId_(getSettings_()['報告書スキャンのフォルダ']);
     if (!folderId) throw appError_('setup', '設定「報告書スキャンのフォルダ」が空です。管理者に、スキャンを保存する共通フォルダのURLを入れてもらってください。');
-    let created = null, maintId = cleanText_(p.maintenanceId), staleId = '';
-    const cid = cleanText_(p.customerId), today = todayYmd_();
-    // v0.160.0：画面が覚えていた記録が、もう無い（別の画面で消した・スマホの控えが古い）時は、使わずに探し直す
-    if (maintId) {
-      const given = findById_(SHEET_MAINT, '実施ID', maintId);
-      if (!given || (cid && String(given['顧客ID']) !== cid)) { staleId = maintId; maintId = ''; }
-    }
-    if (!maintId) {
-      if (!cid || !findById_(SHEET_CUSTOMERS, '顧客ID', cid)) throw appError_('notfound', '顧客が見つかりません。画面を更新してから、もう一度押してください。');
-      const have = readTable_(SHEET_MAINT).rows.filter(function (m) { return String(m['顧客ID']) === cid && String(m['実施日']) === today && !m['機器ID']; })[0];
-      if (have) maintId = String(have['実施ID']);
-      else {
-        created = saveEntity_('maintenance', { token: p.token, data: {
-          '顧客ID': cid, '実施日': today, '種別': MAINT_KIND_REGULAR, '内容': cleanText_(p.summary).slice(0, 2000), '担当スタッフ': me.name
-        } }).record;
-        maintId = String(created['実施ID']);
-      }
-    }
+    const wantId = cleanText_(p.maintenanceId);
+    // v0.161.0：記録を探す・作る・待ちを作る、を1回のロックで（番号が見つからなくても、顧客の今日の記録で進める）
     const out = withLock_(function () {
-      const t = photoTarget_('maintenance', maintId);
-      const cust = findById_(SHEET_CUSTOMERS, '顧客ID', t.customerId);
+      const row = scanMaintRow_(cleanText_(p.customerId), wantId, me.name, cleanText_(p.summary));
+      const maintId = String(row['実施ID']), cid = String(row['顧客ID']);
+      const cust = findById_(SHEET_CUSTOMERS, '顧客ID', cid);
       const nowMs = Date.now();
       const st = pruneScanState_(scanJsonGet_(SCAN_WAIT_PROPERTY, []), scanJsonGet_(SCAN_INBOX_PROPERTY, []), nowMs);
       const until = nowMs + SCAN_WAIT_MINUTES * 60 * 1000;
-      const same = st.waits.filter(function (w) { return w.targetId === t.id; })[0];
-      if (same) same.until = until;
-      else {
-        st.waits.push({
-          id: 'SW' + nowMs, target: 'maintenance', targetId: t.id, customerId: t.customerId, custName: cust ? String(cust['顧客名']) : '',
-          staff: me.name, staffId: me.id, at: nowMs, until: until
-        });
-      }
+      // 同じ顧客の待ちは1つにまとめる（古い番号の待ちが残っていても、今の記録に向け直す）
+      st.waits = st.waits.filter(function (w) { return String(w.customerId) !== cid; });
+      st.waits.push({
+        id: 'SW' + nowMs, target: 'maintenance', targetId: maintId, customerId: cid, custName: cust ? String(cust['顧客名']) : '',
+        staff: me.name, staffId: me.id, at: nowMs, until: until
+      });
       scanJsonSet_(SCAN_WAIT_PROPERTY, st.waits);
       scanJsonSet_(SCAN_INBOX_PROPERTY, st.inbox);
-      return scanStateForClient_({ waits: st.waits, inbox: st.inbox, attached: [], error: '' });
+      const res = scanStateForClient_({ waits: st.waits, inbox: st.inbox, attached: [], error: '' });
+      res.maintenanceId = maintId;
+      if (row._created) { const r = Object.assign({}, row); delete r._created; res.record = toClient_('maintenance', r); }
+      if (wantId && wantId !== maintId) res.staleId = wantId;
+      return res;
     });
     try { ensureScanTrigger_(); } catch (e) { console.error('スキャンの見張りを作れません: ' + e); }    // 作れなくても、画面に戻った時の確かめで付く
-    out.maintenanceId = maintId;
-    if (created) out.record = created;
-    if (staleId) out.staleId = staleId;
+    out.v = FILE_VERSIONS_['Scan.gs'];
     return out;
   });
 }
@@ -246,8 +261,8 @@ function cancelScanWait(params) {
 }
 
 /**
- * 振り分け待ちのスキャンを、選んだ保守の記録に付ける（maintenanceId が空なら、付けずに外す）。
- * @param {{token:string, fileId:string, maintenanceId:string}} params
+ * 振り分け待ちのスキャンを、選んだ顧客の今日の保守の記録に付ける（customerId が空なら、付けずに外す）。
+ * @param {{token:string, fileId:string, customerId:string}} params
  */
 function assignScanFile(params) {
   return api_(function () {
@@ -258,11 +273,14 @@ function assignScanFile(params) {
       const item = st.inbox.filter(function (x) { return x.fileId === String(p.fileId || ''); })[0];
       if (!item) throw appError_('notfound', 'そのスキャンは、もう振り分け済みです。');
       const attached = [];
-      if (p.maintenanceId) {
-        if (!item.cands.some(function (c) { return c.targetId === String(p.maintenanceId); })) throw appError_('invalid', '候補の保守の記録から選んでください。');
+      // v0.161.0：候補は顧客で選ぶ（その顧客の今日の保守の記録に付ける。無ければ作る）
+      const pick = String(p.customerId || '');
+      if (pick) {
+        const cand = item.cands.filter(function (c) { return String(c.customerId) === pick; })[0];
+        if (!cand) throw appError_('invalid', '候補の顧客から選んでください。');
         let file;
         try { file = DriveApp.getFileById(item.fileId); } catch (e) { throw appError_('notfound', 'スキャンのファイルがドライブから見つかりません。'); }
-        attached.push(attachScanFile_(file, { targetId: String(p.maintenanceId), staff: me.name, staffId: me.id }));
+        attached.push(attachScanFile_(file, { customerId: pick, targetId: cand.targetId, staff: me.name, staffId: me.id }));
       }
       st.inbox = st.inbox.filter(function (x) { return x !== item; });
       scanJsonSet_(SCAN_INBOX_PROPERTY, st.inbox);

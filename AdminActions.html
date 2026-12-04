@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.160.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.161.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1085,7 +1085,9 @@ var ACT = {
       prep('✓ 準備できました。スキャンを保存すると、この保守の記録に付きます。');
       setScanState(r);
     }).catch(function (e) {
-      prep('準備できませんでした：' + esc((e && e.message) || 'もう一度押してください') + '　<button type="button" class="link" data-act="closeModal">閉じる</button>', true);
+      // 「写真を付ける記録が見つかりません」は、サーバーの Scan.gs が古い（差し替え漏れ・デプロイし直していない）時に出る
+      var old = e && /写真を付ける記録/.test(e.message || '') ? '（サーバーの Scan.gs が古いままのようです。差し替えて、新しいバージョンでデプロイし直してください）' : '';
+      prep('準備できませんでした：' + esc((e && e.message) || 'もう一度押してください') + esc(old) + '　<button type="button" class="link" data-act="closeModal">閉じる</button>', true);
     });
   },
   scanCheck: function () { checkScan(false); },
@@ -1093,7 +1095,7 @@ var ACT = {
   scanAssign: function (el) {
     if (el.dataset.busy) return;
     el.dataset.busy = '1';
-    call('assignScanFile', { fileId: el.dataset.file, maintenanceId: el.dataset.target }).then(setScanState).catch(function (e) { delete el.dataset.busy; failToast(e); });
+    call('assignScanFile', { fileId: el.dataset.file, customerId: el.dataset.cust }).then(setScanState).catch(function (e) { delete el.dataset.busy; failToast(e); });
   },
   mmReport: function () {
     if (!S.mm.cust) return;
