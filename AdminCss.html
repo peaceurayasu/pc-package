@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.154.0"; }
+:root { --file-version: "@file-version 0.155.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -981,6 +981,18 @@ label.btn.scanfile { display: inline-flex; align-items: center; cursor: pointer;
 .mmcheck pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; font: inherit; font-size: 13px; max-height: 320px; overflow-y: auto; }
 .mmnote textarea { width: 100%; min-height: 96px; }
 .mmbar { display: flex; gap: 8px; flex-wrap: wrap; }
+/* v0.155.0：保守のPCの詳細。上は要点だけ、細かい値は畳む。完了ボタンは画面の下に付いてくる */
+.mmkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mmkeys > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mmkeys > div > span { font-size: 11px; color: var(--muted); }
+.mmkeys > div > b { font-size: 14px; overflow-wrap: anywhere; }
+.mmkeys > div > b small { font-weight: 400; color: var(--muted); }
+.mmkeys > .mmrpt { grid-column: 1 / -1; border: 0; padding: 0; background: none; }
+.mmkeys > .mmrpt .btn { width: 100%; min-height: 44px; justify-content: center; }
+.mmfold { display: flex; flex-direction: column; gap: 6px; }
+.mmfold details > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.mmfold dl.kv { margin: 8px 0 0; }
+.mmcheck .mmbar { position: sticky; bottom: 0; z-index: 2; background: var(--panel); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); }
 .mmbar .btn { flex: 1 1 auto; min-height: 44px; }
 .credbox .grid2 { margin-top: 8px; }
 

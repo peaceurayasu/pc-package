@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.151.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.155.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -214,7 +214,7 @@ function healthCardHtml(id) {
     '<div class="hhead"><b>健康スコア：' + esc(lv.label) + '</b>' +
       '<span class="note">' + (h.i.length ? '気になる点 ' + h.i.filter(function (x) { return x[1] !== 'info'; }).length + '件' : '問題は見つかっていません') +
       (age !== null ? '・' + (age === 0 ? '今日' : age + '日前') + 'のデータ' + (age > HEALTH_OLD_DAYS ? '（古いので、今の状態とは違うかもしれません）' : '') : '') + '</span>' +
-      '<span class="hlegend">80点以上＝良好／60〜79点＝注意／59点以下か「✕」がある＝要対応</span></div>' +
+      '<span class="hlegend">80点以上＝良好／60〜79点＝注意／59点以下＝要対応（「✕」があると59点以下）</span></div>' +
     '<ul class="hlist">' + rows.map(function (r) { return r.html; }).join('') + '</ul></div>';
 }
 /** 機器の並びの、健康の内訳（良好○台・注意○台…）。押すと、その段階だけに絞れる */

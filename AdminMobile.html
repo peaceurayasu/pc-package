@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.154.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.155.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -326,53 +326,65 @@ function mmCustListHtml() {
     }).join('') + '</div>';
 }
 /** 1台の確認の画面 */
+/**
+ * この機器の、実際の ESET の期限（v0.155.0）。1つだけ返す。
+ *   ① この機器に割り当てた ESET のライセンス ② 機器の「ESET」の項目 ③ 顧客の ESET のライセンスが1つだけならそれ
+ */
+function mmEsetExpiry(d, id) {
+  var lics = S.D.licenses.filter(function (l) { return l['顧客ID'] === d['顧客ID'] && !l._pending && l['有効期限'] && /eset|イーセット/i.test(l['製品名'] || ''); });
+  var mine = lics.filter(function (l) { return (IDX.alloc[l['ライセンスID']] || []).some(function (a) { return a['機器ID'] === id; }); })
+    .sort(function (a, b) { return a['有効期限'] < b['有効期限'] ? 1 : -1; })[0];
+  if (mine) return { date: mine['有効期限'], note: '' };
+  if (d['ESET']) return { date: d['ESET'], note: '' };
+  if (lics.length === 1) return { date: lics[0]['有効期限'], note: '（顧客のライセンス）' };
+  return null;
+}
 function mmDeviceHtml(id, cname, head) {
   var d = IDX.dev[id], done = mmDoneRec(id);
   var g = S.mm.diagFor === id ? S.mm.diag : undefined;      // undefined … 読み込み中、null … 届いていない
   var row = function (label, value, warn) { return value === '' || value === undefined || value === null ? '' : '<dt>' + esc(label) + '</dt><dd>' + (warn ? pill(warn, 'warn') + ' ' : '') + esc(value) + '</dd>'; };
-  // v0.127.0：期限は ESET だけ出す（他のライセンスは出さない）
-  var lics = S.D.licenses.filter(function (l) { return l['顧客ID'] === d['顧客ID'] && !l._pending && /eset|イーセット/i.test(l['製品名'] || ''); });
-  var licHtml = lics.length ? lics.map(function (l) {
-    var mine = (IDX.alloc[l['ライセンスID']] || []).some(function (a) { return a['機器ID'] === id; });
-    return '<div>' + esc(l['製品名']) + (mine ? ' <span class="sub">（この機器に割当）</span>' : '') + '　期限 ' + expiryHtml(l['有効期限'], S.D.licenseWarnDays) + '</div>';
-  }).join('') : (d['ESET'] ? '<div>ESET（機器の項目）　期限 ' + expiryHtml(d['ESET'], S.D.licenseWarnDays) + '</div>' : '<span class="note">ESET のライセンスは登録されていません。</span>');
+  // v0.155.0：上は「健康カード・受信日・ESETの期限・レポート」だけ。細かい値は、全部畳んだ中へ（同じ情報を2回出さない）
+  var eset = mmEsetExpiry(d, id);
+  var esetHtml = eset ? expiryHtml(eset.date, S.D.licenseWarnDays) + (eset.note ? ' <span class="sub">' + esc(eset.note) + '</span>' : '') : '<span class="sub">登録なし</span>';
   var diagHtml;
   if (g === undefined && S.mm.diagErr === id) diagHtml = '<p class="note" id="mmDiagWait">収集ツールの情報を読み込めませんでした。<button type="button" class="btn small" data-act="mmRetry" data-id="' + esc(id) + '">もう一度</button></p>';
   else if (g === undefined) diagHtml = '<p class="note" id="mmDiagWait">収集ツールの情報を読み込んでいます…</p>';
   else if (!g) diagHtml = '<p class="note">この機器には、収集ツールの情報がまだ届いていません。</p>';
   else {
     var crit = Number(g['イベント重大']) || 0, err = Number(g['イベントエラー']) || 0;
-    var long = function (label, text, open) {
-      return text ? '<details' + (open ? ' open' : '') + '><summary>' + esc(label) + '</summary><pre>' + esc(text) + '</pre></details>' : '';
+    var long = function (label, text, badge) {
+      return text ? '<details><summary>' + esc(label) + (badge || '') + '</summary><pre>' + esc(text) + '</pre></details>' : '';
     };
-    diagHtml = '<dl class="kv" id="mmKv">' +
-      row('受信日時', g['受信日時'] + (mmAgo(g['受信日時']) ? '（' + mmAgo(g['受信日時']) + '）' : '')) +
+    var kv = '<dl class="kv">' +
       row('ウイルス対策', g['ウイルス対策ソフト']) +
-      '<dt>ESETの期限</dt><dd>' + licHtml + '</dd>' +
       row('Windows Update', g['Windows Update']) +
-      row('イベント重大', g['イベント重大'] === '' ? '' : g['イベント重大'] + '件', crit > 0 ? '要確認' : '') +
-      row('イベントエラー', g['イベントエラー'] === '' ? '' : g['イベントエラー'] + '件', err > 0 ? '確認' : '') +
+      row('Cドライブ空き', g['Cドライブ空き'] === '' || g['Cドライブ空き'] === undefined ? '' : g['Cドライブ空き'] + 'GB') +
       row('ディスク関連', g['ディスク関連イベント']) +
       row('バッテリー', g['バッテリー状態']) +
       row('稼働時間', g['稼働時間']) +
       row('クラッシュダンプ', g['クラッシュダンプ']) +
       row('BitLocker', g['BitLocker']) +
-      row('前回メンテナンス', g['前回メンテナンス']) +
-      row('Cドライブ空き', g['Cドライブ空き'] === '' || g['Cドライブ空き'] === undefined ? '' : g['Cドライブ空き'] + 'GB') +
-      '</dl>' + (reportBtnHtml(g) ? '<div class="row">' + reportBtnHtml(g) + '</div>' : '') +
-      long('前回との比較', g['前回との比較'], false) +
-      long('スタートアップ', g['スタートアップ'], false) +
-      long('イベント重大の内容（' + (g['イベント重大'] === '' ? '—' : g['イベント重大']) + '件）', g['イベント重大（内容）'], false) +
-      long('イベントエラーの内容（' + (g['イベントエラー'] === '' ? '—' : g['イベントエラー']) + '件）', g['イベントエラー（内容）'], false) +
-      long('その他（OS・CPU・メモリ・ストレージ・プリンター）', ['コンピューター名', 'IPアドレス', 'OS', 'CPU', 'メモリ', 'ストレージ', 'プリンター情報', 'ツールバージョン']
-        .filter(function (k) { return g[k] !== '' && g[k] !== undefined; }).map(function (k) { return '■ ' + k + '\n' + g[k]; }).join('\n\n'), false);
+      row('前回メンテナンス', g['前回メンテナンス']) + '</dl>';
+    diagHtml = '<div class="mmfold">' +
+      '<details><summary>状態の一覧</summary>' + kv + '</details>' +
+      long('前回との比較', g['前回との比較']) +
+      long('スタートアップ', g['スタートアップ']) +
+      long('イベント重大の内容', g['イベント重大（内容）'], g['イベント重大'] === '' ? '' : ' ' + pill(g['イベント重大'] + '件', crit > 0 ? 'danger' : '')) +
+      long('イベントエラーの内容', g['イベントエラー（内容）'], g['イベントエラー'] === '' ? '' : ' ' + pill(g['イベントエラー'] + '件', err > 0 ? 'warn' : '')) +
+      long('その他（OS・CPU・メモリなど）', ['コンピューター名', 'IPアドレス', 'OS', 'CPU', 'メモリ', 'ストレージ', 'プリンター情報', 'ツールバージョン']
+        .filter(function (k) { return g[k] !== '' && g[k] !== undefined; }).map(function (k) { return '■ ' + k + '\n' + g[k]; }).join('\n\n')) +
+      '</div>';
   }
+  var recv = g ? g['受信日時'] : '', ago = recv ? mmAgo(recv) : '';
+  var keys = '<div class="mmkeys">' +
+    '<div><span>受信</span><b>' + (recv ? esc(String(recv).slice(5, 16).replace('-', '/')) + (ago ? ' <small>' + esc(ago) + '</small>' : '') : '—') + '</b></div>' +
+    '<div><span>ESETの期限</span><b>' + esetHtml + '</b></div>' +
+    (g && reportBtnHtml(g) ? '<div class="mmrpt">' + reportBtnHtml(g) + '</div>' : '') + '</div>';
   var note = S.mm.notes[id] !== undefined ? S.mm.notes[id] : (done ? done['内容'] : '');
   return head('保守', '<button type="button" class="btn small" data-act="mmList">← 一覧へ</button>') +
     '<section class="panel"><h2>' + (done ? '✓ ' : '') + esc(devLabel(id) || id) + ' <span class="sub">' + esc(cname) + '</span></h2><div class="hpad mmcheck" id="mmDevBox">' +
       '<div class="note">' + esc([d['種類'], d['設置場所'], d['シリアル'], id].filter(function (x) { return x; }).join('・')) + '</div>' +
-      healthCardHtml(id) +
-      diagHtml +
+      keys + healthCardHtml(id) + diagHtml +
       '<div class="mmnote"><label for="mmNote"><b>備考</b>（この台でやったこと・気づいたこと）</label>' +
       '<textarea id="mmNote" data-mmnote="' + esc(id) + '" maxlength="5000" placeholder="例：Windows Update 適用、イベントエラーは既知のもの">' + esc(note) + '</textarea></div>' +
       '<div class="mmbar"><button type="button" class="btn primary" id="mmDone" data-act="mmDone" data-id="' + esc(id) + '"' + (S.mm.saving[id] ? ' disabled' : '') + '>' + (S.mm.saving[id] ? '保存しています…' : done ? '備考を直す' : 'この台は完了') + '</button>' +
