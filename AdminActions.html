@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.157.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.159.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1068,22 +1068,22 @@ var ACT = {
     var cust = S.mm.cust;
     if (!cust || el.dataset.busy) return;
     if (!mmUseDrive()) { ACT.mmReport(); return; }      // v0.157.0：ドライブを使えない端末は、写真で撮る
-    el.dataset.busy = '1'; el.textContent = '準備しています…';
+    // v0.159.0：待たせない。案内の窓とドライブのボタンは、すぐ出す（サーバーの準備は裏で。押す2分前までに保存したものも拾う）
+    var folderUrl = 'https://drive.google.com/drive/folders/' + S.D.settings['報告書スキャンのフォルダ'];
     var rec = mmCustMaintRec(cust);
-    var ready = rec && !rec._pending ? Promise.resolve(rec)
-      : callSave('saveMaintenance', { data: { '顧客ID': cust, '実施日': S.D.today, '種別': S.D.maintKindRegular, '内容': mmSummaryText().replace('報告書を写真で添付', '報告書をスキャンで添付'), '担当スタッフ': S.D.me.name } })
-        .then(function (r) { upsert(S.D.maintenances, '実施ID', r.record); reindex(); noteSaved('maintenance', r.record); return r.record; });
-    ready.then(function (m) { return call('startScanWait', { maintenanceId: m['実施ID'] }); }).then(function (r) {
+    var wrap = openModal('<header><h2>GoogleDriveでスキャン</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+      '<div class="body"><p class="scanprep" id="scanPrep">⏳ この保守の記録を準備しています…（そのままドライブを開いて大丈夫です）</p>' +
+      '<ol class="scansteps"><li>下のボタンで、共通フォルダを Google ドライブで開きます</li><li>「＋」→「スキャン」で報告書を撮って、そのフォルダに保存します</li><li>このアプリに戻ると、保守の記録に付いたことをお知らせします（戻らなくても、1〜2分で付きます）</li></ol>' +
+      '<p class="note">スキャン待ちは30分です。続けて何枚保存しても、同じ保守の記録に付きます。</p>' +
+      '<p class="note"><button type="button" class="link" data-act="mmNoDrive">Google ドライブのアプリがない → 写真で撮って完了</button></p></div>' +
+      '<footer><a class="btn primary" href="' + esc(folderUrl) + '" target="_blank" rel="noopener">Google ドライブを開く</a><span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button></footer>', true);
+    var prep = function (html, bad) { var x = wrap.querySelector('#scanPrep'); if (x) { x.innerHTML = html; x.classList.toggle('bad', !!bad); } };
+    call('startScanWait', { customerId: cust, maintenanceId: rec && !rec._pending ? rec['実施ID'] : '', summary: mmSummaryText().replace('報告書を写真で添付', '報告書をスキャンで添付') }, true).then(function (r) {
+      if (r.record) { upsert(S.D.maintenances, '実施ID', r.record); reindex(); noteSaved('maintenance', r.record); }
+      prep('✓ 準備できました。スキャンを保存すると、この保守の記録に付きます。');
       setScanState(r);
-      openModal('<header><h2>GoogleDriveでスキャン</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
-        '<div class="body"><ol class="scansteps"><li>下のボタンで、共通フォルダを Google ドライブで開きます</li><li>「＋」→「スキャン」で報告書を撮って、そのフォルダに保存します</li><li>このアプリに戻ると、保守の記録に付いたことをお知らせします（戻らなくても、1〜2分で付きます）</li></ol>' +
-        '<p class="note">スキャン待ちは30分です。続けて何枚保存しても、同じ保守の記録に付きます。</p>' +
-        '<p class="note"><button type="button" class="link" data-act="mmNoDrive">Google ドライブのアプリがない → 写真で撮って完了</button></p></div>' +
-        '<footer><a class="btn primary" href="' + esc(r.folderUrl) + '" target="_blank" rel="noopener">Google ドライブを開く</a><span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button></footer>', true);
     }).catch(function (e) {
-      delete el.dataset.busy;
-      if (S.view === 'mmaint' && !$('modals').children.length) mmRedraw();
-      failToast(e);
+      prep('準備できませんでした：' + esc((e && e.message) || 'もう一度押してください') + '　<button type="button" class="link" data-act="closeModal">閉じる</button>', true);
     });
   },
   scanCheck: function () { checkScan(false); },
