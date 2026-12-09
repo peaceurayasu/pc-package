@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -360,6 +360,7 @@ function render() {
   if (S.view === 'settings' && S.D && S.D.me.isAdmin && S.release === undefined && !S.releaseLoading) loadRelease();
   if (S.view === 'audit' && !S.audit) loadAudit(200);
   if (S.view === 'customer' && S.sub === 'files') loadAttachments();
+  if (S.view === 'customer' && S.sub === 'network') loadNetDevices();
   if (S.view === 'customer' && S.sub === 'layout') loadLayouts();
   if (S.view === 'customer' && S.sub === 'report') loadReport();
   if (S.view === 'mmaint' && S.ready && S.mm.dev) mmLoadDiag(S.mm.dev);

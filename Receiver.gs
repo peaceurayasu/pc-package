@@ -11,9 +11,9 @@
  *   - 台帳（機器シート）の手入力した内容は上書きしない。空いている メーカー・機種名・シリアル だけ埋める
  *   - ツールの値は「機器診断」シートに、1機器1行で最新の値を持つ
  *
- * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics
+ * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.156.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.163.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -122,6 +122,7 @@ function receiveCore_(e) {
   }
 
   if (isReport) return receiveReport_(customerId, payload, tokenless);
+  if (payload.kind === 'netscan') return receiveNetScan_(customerId, payload, tokenless);
 
   const data = payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data) ? payload.data : {};
   const text = function (v, max) {
@@ -266,6 +267,219 @@ function receiveReport_(customerId, payload, tokenless) {
     olds.forEach(function (r) { trashFile_(r['DriveファイルID']); trashReportPdf_(r['添付ID']); deleteRecord_(SHEET_ATTACH, r._row); });
     logAudit_('収集レポート受信', id, customerId, '', '', name, '収集ツール');
     return { deviceId: deviceId, attachmentId: id };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// ネットワーク機器台帳（v0.163.0）
+//   収集ツール v1.16.0〜 の「ネットワーク診断」→「機器スキャン」の結果を kind:'netscan' で受ける。
+//   送ってきたPC（シリアル、取れない時はコンピューター名）が入っている顧客の台帳に入れる。
+//   同じ機器は MAC アドレスで見分ける（MAC が取れない時は、ネットワーク＋IP）。見つけるたびに最終発見日時を更新する。
+//   スマホなどのランダムな MAC と、スキャンしたPC自身は入れない。シートは最初の受信で作る（初期設定は要らない）。
+// ---------------------------------------------------------------------------
+const NETSCAN_MAX_DEVICES = 300;          // 1回の送信で受ける機器の数
+const NETDEV_MAX_PER_CUSTOMER = 1000;     // 1顧客の台帳に入れる上限（これを超える新しい機器は入れない）
+const NETDEV_SKIP_KINDS = ['このPC', 'スマホ・タブレット（推定）'];
+
+function normalizeMac_(v) {
+  const hex = String(v === null || v === undefined ? '' : v).toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (hex.length !== 12 || /^0{12}$|^F{12}$/.test(hex)) return '';
+  return hex.match(/../g).join('-');
+}
+/** ランダム（プライベート）MAC。スマホ・タブレットが Wi-Fi ごとに変えるので、台帳には入れない */
+function isRandomMac_(mac) { return /^.[26AE]/.test(String(mac || '')); }
+function cleanIpv4_(v) {
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return '';
+  return s.split('.').every(function (n) { return Number(n) <= 255; }) ? s.split('.').map(Number).join('.') : '';
+}
+
+/**
+ * 送られてきたスキャン結果を、決めた形にそろえる（テストする）。
+ * @return {{network:string, devices:Array<{ip:string, mac:string, host:string, kind:string, title:string, server:string, ports:string}>}}
+ */
+function cleanNetScan_(payload) {
+  const p = payload || {};
+  const net = p.network && typeof p.network === 'object' ? p.network : {};
+  const myIp = cleanIpv4_(net.ip);
+  const prefix = parseInt(net.prefix, 10);
+  let network = '';
+  if (myIp && prefix >= 8 && prefix <= 32) {
+    const n = myIp.split('.').reduce(function (a, b) { return a * 256 + Number(b); }, 0);
+    const size = Math.pow(2, 32 - prefix);
+    const base = Math.floor(n / size) * size;
+    network = [base >>> 24 & 255, base >>> 16 & 255, base >>> 8 & 255, base & 255].join('.') + '/' + prefix;
+  }
+  const text = function (v, max) { return v === null || v === undefined || typeof v === 'object' ? '' : cleanText_(v, max).replace(/\n/g, ' ').trim(); };
+  const list = Array.isArray(p.devices) ? p.devices.slice(0, NETSCAN_MAX_DEVICES) : [];
+  const seen = {};
+  const out = [];
+  list.forEach(function (d) {
+    if (!d || typeof d !== 'object') return;
+    const ip = cleanIpv4_(d.ip);
+    if (!ip || ip === myIp) return;
+    const kind = text(d.kind, 40);
+    if (NETDEV_SKIP_KINDS.indexOf(kind) !== -1) return;
+    const mac = normalizeMac_(d.mac);
+    if (mac && isRandomMac_(mac)) return;
+    const key = mac ? 'm:' + mac : 'i:' + ip;
+    if (seen[key]) return;
+    seen[key] = true;
+    const ports = (Array.isArray(d.ports) ? d.ports : String(d.ports || '').split(/[^0-9]+/))
+      .map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0 && x < 65536; })
+      .filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; }).slice(0, 20);
+    out.push({ ip: ip, mac: mac, host: text(d.host, 120), kind: kind || '不明', title: text(d.title, 120), server: text(d.server, 120), ports: ports.join(' ') });
+  });
+  return { network: network, devices: out };
+}
+
+/**
+ * 台帳の行（その顧客のもの）と、そろえたスキャン結果から、書き換える行と足す行を決める（テストする）。
+ * @return {{updates:Array<{row:Object, changes:Object}>, adds:Array<Object>}} adds は ID なし
+ */
+function mergeNetScan_(rows, scan, now, pcName) {
+  const byMac = {}, byIp = {};
+  rows.forEach(function (r) {
+    const mac = normalizeMac_(r['MACアドレス']);
+    if (mac) byMac[mac] = r;
+    else byIp[String(r['ネットワーク']) + '|' + String(r['IPアドレス'])] = r;
+  });
+  const updates = [], adds = [];
+  const used = {};
+  scan.devices.forEach(function (d) {
+    let row = d.mac ? byMac[d.mac] : null;
+    // MAC の無い行（前に MAC が取れなかった時の行）が同じネットワーク＋IP にあれば、その行に MAC を入れて使う
+    if (!row) {
+      const r2 = byIp[scan.network + '|' + d.ip];
+      if (r2 && !used[r2._row]) row = r2;
+    }
+    if (row && used[row._row]) return;
+    if (row) {
+      used[row._row] = true;
+      const ch = { 'IPアドレス': d.ip, 'ネットワーク': scan.network || row['ネットワーク'], '見つけたPC': pcName, '最終発見日時': now, '更新日時': now };
+      if (d.mac) ch['MACアドレス'] = d.mac;
+      if (d.host) ch['ホスト名'] = d.host;
+      if (d.title) ch['機種・画面名'] = d.title;
+      if (d.server) ch['サーバー'] = d.server;
+      if (d.ports) ch['ポート'] = d.ports;
+      if (row['種類を固定'] !== YES && d.kind && d.kind !== '不明') ch['種類'] = d.kind;
+      updates.push({ row: row, changes: ch });
+    } else {
+      adds.push({
+        '顧客ID': '', '名前': '', '種類': d.kind, '種類を固定': '', 'IPアドレス': d.ip, 'MACアドレス': d.mac, 'ホスト名': d.host,
+        '機種・画面名': d.title, 'サーバー': d.server, 'ポート': d.ports, 'ネットワーク': scan.network, '見つけたPC': pcName,
+        '初回発見日時': now, '最終発見日時': now, '備考': '', '登録日時': now, '更新日時': now
+      });
+    }
+  });
+  return { updates: updates, adds: adds };
+}
+
+function netDeviceRows_() {
+  return getSs_().getSheetByName(SHEET_NETDEVICES) ? readTable_(SHEET_NETDEVICES).rows : [];
+}
+
+function receiveNetScan_(customerId, payload, tokenless) {
+  const serial = cleanText_(payload.serial, 100).replace(/\n/g, ' ');
+  const computerName = cleanText_(payload.computerName, 60).replace(/\n/g, ' ');
+  const scan = cleanNetScan_(payload);
+  return withLock_(function () {
+    // 送ってきたPCを探して、その顧客の台帳に入れる（レポートと同じ探し方。トークンなしの時は振り分け済みの機器も含める）
+    const devices = readTable_(SHEET_DEVICES).rows.filter(function (d) { return tokenless || String(d['顧客ID']) === customerId; });
+    const devIds = {};
+    devices.forEach(function (d) { devIds[String(d['機器ID'])] = d; });
+    const diags = readTable_(SHEET_DIAGNOSTICS, DIAG_LEAN_SKIP).rows.filter(function (g) { return devIds[String(g['機器ID'])]; });
+    let diag = null;
+    if (!isJunkSerial_(serial)) {
+      const key = serial.toLowerCase();
+      diag = diags.filter(function (g) { return String(g['シリアル']).trim().toLowerCase() === key; })[0] || null;
+    }
+    if (!diag && computerName) {
+      const name = computerName.toLowerCase();
+      diag = diags.filter(function (g) { return String(g['コンピューター名']).toLowerCase() === name; })[0] || null;
+    }
+    if (!diag) throw appError_('notfound', 'このPCの情報がまだ届いていないので、どの顧客の台帳に入れるか決められません。先に「情報を送る」を実行してください。');
+    customerId = String(devIds[String(diag['機器ID'])]['顧客ID']);
+
+    ensureSheet_(SHEET_NETDEVICES);
+    const mine = netDeviceRows_().filter(function (r) { return String(r['顧客ID']) === customerId; });
+    const now = nowStamp_();
+    const m = mergeNetScan_(mine, scan, now, computerName);
+    let adds = m.adds;
+    const room = Math.max(0, NETDEV_MAX_PER_CUSTOMER - mine.length);
+    const skipped = Math.max(0, adds.length - room);
+    adds = adds.slice(0, room);
+    // 書き換えは1行ずつ、決めた列をまとめて1回で書く
+    const cols = SCHEMA[SHEET_NETDEVICES].map(function (c) { return c[0]; });
+    m.updates.forEach(function (u) {
+      const full = {};
+      cols.forEach(function (h) { if (h !== 'ネット機器ID' && h !== '顧客ID') full[h] = u.changes[h] !== undefined ? u.changes[h] : u.row[h]; });
+      updateRecord_(SHEET_NETDEVICES, u.row._row, full);
+    });
+    if (adds.length) {
+      const first = nextId_(SHEET_NETDEVICES, 'ネット機器ID', 'N', 5);
+      let n = Number(first.slice(1));
+      adds.forEach(function (a) {
+        let s = String(n++); while (s.length < 5) s = '0' + s;
+        a['ネット機器ID'] = 'N' + s;
+        a['顧客ID'] = customerId;
+      });
+      appendRecords_(SHEET_NETDEVICES, adds);
+      logAudit_('ネットワーク機器の発見', adds.length + '台', customerId, '', '', adds.map(function (a) { return a['種類'] + ' ' + a['IPアドレス']; }).slice(0, 10).join(' / '), tokenless ? '収集ツール（トークンなし）' : '収集ツール');
+    }
+    const owner = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return String(c['顧客ID']) === customerId; })[0];
+    return { customerName: owner ? String(owner['顧客名']) : '', added: adds.length, updated: m.updates.length, skipped: skipped, total: mine.length + adds.length };
+  });
+}
+
+/** 顧客のネットワーク機器台帳。@param {{token:string, customerId:string}} params */
+function listNetDevices(params) {
+  return api_(function () {
+    const p = params || {};
+    requireSession_(p.token);
+    const customerId = cleanText_(p.customerId);
+    const rows = netDeviceRows_().filter(function (r) { return String(r['顧客ID']) === customerId; });
+    return { devices: rows.map(function (r) { return publicRecord_(r); }) };
+  });
+}
+
+/** 名前・種類・備考を直す。@param {{token:string, id:string, name:string, kind:string, note:string}} params */
+function saveNetDevice(params) {
+  return api_(function () {
+    const p = params || {};
+    const me = requireSession_(p.token);
+    return withLock_(function () {
+      if (!getSs_().getSheetByName(SHEET_NETDEVICES)) throw appError_('notfound', '台帳がまだありません。');
+      const row = findById_(SHEET_NETDEVICES, 'ネット機器ID', p.id);
+      if (!row) throw appError_('notfound', 'この機器は見つかりません（削除された可能性があります）。');
+      const ch = { '更新日時': nowStamp_() };
+      if (p.name !== undefined) ch['名前'] = cleanText_(p.name, 80).replace(/\n/g, ' ');
+      if (p.note !== undefined) ch['備考'] = cleanText_(p.note, 500);
+      if (p.kind !== undefined) {
+        const kind = cleanText_(p.kind, 40).replace(/\n/g, ' ').trim();
+        // 種類を直したら、次のスキャンで上書きしない。空にしたら、またツールの判定に任せる
+        if (kind) { ch['種類'] = kind; ch['種類を固定'] = YES; } else { ch['種類を固定'] = ''; }
+      }
+      updateRecord_(SHEET_NETDEVICES, row._row, ch);
+      logAudit_('ネットワーク機器の編集', String(row['ネット機器ID']), String(row['顧客ID']), '', '', [ch['名前'], ch['種類']].filter(function (x) { return x; }).join(' / '), me.name);
+      return { device: publicRecord_(findById_(SHEET_NETDEVICES, 'ネット機器ID', p.id)) };
+    });
+  });
+}
+
+/** 台帳から1台消す（撤去した機器など。また見つかれば、新しく入る）。@param {{token:string, id:string}} params */
+function deleteNetDevice(params) {
+  return api_(function () {
+    const p = params || {};
+    const me = requireSession_(p.token);
+    return withLock_(function () {
+      if (!getSs_().getSheetByName(SHEET_NETDEVICES)) throw appError_('notfound', '台帳がまだありません。');
+      const row = findById_(SHEET_NETDEVICES, 'ネット機器ID', p.id);
+      if (!row) return { id: String(p.id) };
+      deleteRecord_(SHEET_NETDEVICES, row._row);
+      logAudit_('ネットワーク機器の削除', String(row['ネット機器ID']), String(row['顧客ID']), '', [row['種類'], row['IPアドレス'], row['MACアドレス']].join(' / '), '', me.name);
+      return { id: String(row['ネット機器ID']) };
+    });
   });
 }
 

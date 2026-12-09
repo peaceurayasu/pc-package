@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.156.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -227,6 +227,119 @@ function filesBoxHtml() {
       { label: '', cls: 'nowrap', html: function (a) { return S.D.me.isAdmin || (a['対象区分'] && a['自分のもの']) ? '<button type="button" class="btn small danger" data-act="deleteAttachment" data-id="' + esc(a['添付ID']) + '">削除</button>' : ''; } }
     ], f.list, { empty: '添付はまだありません。' }) +
     '<p class="more">「見せる」にした添付は、顧客の「ポータル表示」で「資料」を選んでいると、お客様ページに出ます。</p>';
+}
+// ===========================================================================
+// ネットワーク機器台帳（v0.163.0）
+//   収集ツールの「ネットワーク診断」→「機器スキャン」の結果。ツールが自動で送ってくる。
+//   ネットワークごとに一番新しいスキャンと比べて、「新しく見つかった」「前回のスキャンで見つからない」を出す。
+// ===========================================================================
+var NET_KIND_ORDER = ['UTM', 'ルーター', 'アクセスポイント', 'スイッチ', 'NAS', 'プリンター', 'カメラ', 'PC'];
+var NETDEV_KINDS = ['ルーター', 'UTM', 'アクセスポイント', 'スイッチ', 'NAS', 'プリンター・複合機', 'ネットワークカメラ', 'PC（Windows）', 'サーバー', 'IP電話・PBX', 'その他'];
+function netKindRank(k) {
+  k = String(k || '');
+  for (var i = 0; i < NET_KIND_ORDER.length; i++) if (k.indexOf(NET_KIND_ORDER[i]) !== -1) return i;
+  return NET_KIND_ORDER.length;
+}
+function netIpNum(ip) { var p = String(ip || '').split('.'); return p.length === 4 ? ((+p[0]) * 16777216 + (+p[1]) * 65536 + (+p[2]) * 256 + (+p[3])) : 0; }
+function loadNetDevices(force) {
+  var id = S.customerId;
+  if (!force && S.net && S.net.customerId === id) return;
+  if (S.netLoading === id) return;
+  S.netLoading = id;
+  call('listNetDevices', { customerId: id }, true).then(function (r) {
+    S.netLoading = null;
+    S.net = { customerId: id, list: r.devices || [] };
+    var el = $('netBox');
+    if (el && S.customerId === id) el.innerHTML = netBoxHtml();
+  }).catch(function (e) { S.netLoading = null; failToast(e); });
+}
+/** ネットワークごとの、一番新しいスキャンの日時と、一番古い初回発見の日時 */
+function netScans(list) {
+  var o = {};
+  list.forEach(function (d) {
+    var k = String(d['ネットワーク'] || '');
+    var x = o[k] || (o[k] = { last: '', first: '', pc: '' });
+    var t = String(d['最終発見日時'] || ''), f = String(d['初回発見日時'] || '');
+    if (t > x.last) { x.last = t; x.pc = String(d['見つけたPC'] || ''); }
+    if (f && (!x.first || f < x.first)) x.first = f;
+  });
+  return o;
+}
+function netState(d, scans) {
+  var x = scans[String(d['ネットワーク'] || '')];
+  if (!x) return '';
+  if (String(d['最終発見日時'] || '') < x.last) return 'gone';
+  if (String(d['初回発見日時'] || '') === x.last && x.first < x.last) return 'new';
+  return '';
+}
+function netBoxHtml() {
+  var n = S.net;
+  if (!n || n.customerId !== S.customerId) return '<p class="empty">読み込んでいます…</p>';
+  var how = '<p class="note">この顧客のPCで、収集ツール（v1.16.0〜）の「ネットワーク診断」→「機器スキャン」を実行すると、見つかったルーター・UTM・NAS・プリンター・アクセスポイントなどが自動でここに入ります。' +
+    '同じ機器は MAC アドレスで見分けるので、IP が変わっても1台のままです。スマホ（ランダムな MAC）とスキャンしたPC自身は入りません。</p>';
+  if (!n.list.length) return '<div class="pad">' + how + '<p class="empty">まだスキャン結果が届いていません。</p></div>';
+  var scans = netScans(n.list);
+  var list = n.list.slice().sort(function (a, b) {
+    var ka = netKindRank(a['種類']), kb = netKindRank(b['種類']);
+    return ka !== kb ? ka - kb : netIpNum(a['IPアドレス']) - netIpNum(b['IPアドレス']);
+  });
+  var counts = {};
+  list.forEach(function (d) { if (netState(d, scans) !== 'gone') { var k = d['種類'] || '不明'; counts[k] = (counts[k] || 0) + 1; } });
+  var nNew = list.filter(function (d) { return netState(d, scans) === 'new'; }).length;
+  var nGone = list.filter(function (d) { return netState(d, scans) === 'gone'; }).length;
+  var head = '<div class="pad">' + Object.keys(scans).sort().map(function (k) {
+      return '<p style="margin:0 0 4px"><b>' + esc(k || 'ネットワーク不明') + '</b>　最後のスキャン ' + esc(scans[k].last) + (scans[k].pc ? '（' + esc(scans[k].pc) + '）' : '') + '</p>';
+    }).join('') +
+    '<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">' + Object.keys(counts).sort(function (a, b) { return netKindRank(a) - netKindRank(b) || (a < b ? -1 : 1); }).map(function (k) { return fchip(k, counts[k]); }).join('') +
+    (nNew ? fchip('新しく見つかった', nNew, 'warn') : '') + (nGone ? fchip('前回見つからない', nGone) : '') + '</div>' + how + '</div>';
+  return head + tableHtml('cNet', [
+    { label: '種類', cls: 'nowrap', html: function (d) {
+      var st = netState(d, scans);
+      return esc(d['種類'] || '不明') + (d['種類を固定'] === 'はい' ? ' <span class="minor" title="手で直した種類（スキャンで上書きしません）">✎</span>' : '') +
+        (st === 'new' ? '<br>' + pill('新しく見つかった', 'warn') : st === 'gone' ? '<br>' + pill('前回見つからない') : '');
+    }, key: function (d) { return netKindRank(d['種類']); } },
+    { label: '名前・機種', cls: 'title strong', html: function (d) {
+      var main = d['名前'] || d['機種・画面名'] || d['ホスト名'] || '（名前なし）';
+      var sub = [d['名前'] ? d['機種・画面名'] : '', d['サーバー'], d['備考']].filter(function (x) { return x; }).join(' / ');
+      return esc(main) + (sub ? '<span class="minor">' + esc(sub) + '</span>' : '');
+    }, key: function (d) { return d['名前'] || d['機種・画面名'] || ''; } },
+    { label: 'IPアドレス', cls: 'nowrap', html: function (d) {
+      var ports = ' ' + String(d['ポート'] || '') + ' ';
+      var url = ports.indexOf(' 443 ') !== -1 ? 'https://' + d['IPアドレス'] + '/' : ports.indexOf(' 80 ') !== -1 ? 'http://' + d['IPアドレス'] + '/' : '';
+      return (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener" title="管理画面を開く（同じネットワークにいる時だけ）">' + esc(d['IPアドレス']) + '</a>' : esc(d['IPアドレス'])) +
+        (d['ホスト名'] ? '<span class="minor">' + esc(d['ホスト名']) + '</span>' : '');
+    }, key: function (d) { return netIpNum(d['IPアドレス']); } },
+    { label: 'MAC', cls: 'nowrap', html: function (d) { return esc(d['MACアドレス'] || '-'); } },
+    { label: 'ポート', html: function (d) { return esc(d['ポート'] || ''); } },
+    { label: '発見', cls: 'nowrap', html: function (d) { return esc(String(d['最終発見日時']).slice(0, 10)) + '<span class="minor">初回 ' + esc(String(d['初回発見日時']).slice(0, 10)) + '</span>'; }, key: function (d) { return d['最終発見日時']; } },
+    { label: '', cls: 'nowrap', html: function (d) {
+      return '<button type="button" class="btn small" data-act="editNetDevice" data-id="' + esc(d['ネット機器ID']) + '">編集</button> ' +
+        '<button type="button" class="btn small danger" data-act="deleteNetDevice" data-id="' + esc(d['ネット機器ID']) + '">削除</button>';
+    } }
+  ], list, { empty: '機器はありません。' }) +
+  '<p class="more">IP アドレスを押すと、その機器の管理画面を開きます（お客様のネットワークにつないでいる時だけ開けます）。撤去した機器は「削除」で消せます。また見つかれば、新しく入ります。</p>';
+}
+function netDeviceDialog(d) {
+  return new Promise(function (resolve) {
+    var kinds = NETDEV_KINDS.slice();
+    if (d['種類'] && kinds.indexOf(d['種類']) === -1) kinds.unshift(d['種類']);
+    var fixed = d['種類を固定'] === 'はい';
+    var opts = '<option value=""' + (fixed ? '' : ' selected') + '>ツールの判定に任せる（今：' + esc(d['種類'] || '不明') + '）</option>' +
+      kinds.map(function (k) { return '<option' + (fixed && k === d['種類'] ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('');
+    var wrap = openModal('<header><h2>ネットワーク機器を編集</h2><button type="button" class="x" data-answer="no" aria-label="閉じる">×</button></header>' +
+      '<form novalidate><div class="body">' +
+      '<p class="note" style="margin-top:0">' + esc([d['IPアドレス'], d['MACアドレス'], d['機種・画面名'], d['ホスト名']].filter(function (x) { return x; }).join(' / ')) + '</p>' +
+      '<div class="field"><label for="netName">名前（例：1階 複合機、事務所 NAS）</label><input type="text" id="netName" maxlength="80" value="' + esc(d['名前'] || '') + '"></div>' +
+      '<div class="field"><label for="netKind">種類（直すと、次のスキャンで上書きしません）</label><select id="netKind">' + opts + '</select></div>' +
+      '<div class="field"><label for="netNote">備考（設置場所・管理者・保守の連絡先など）</label><textarea id="netNote" rows="3" maxlength="500">' + esc(d['備考'] || '') + '</textarea></div>' +
+      '</div><footer><span class="grow"></span><button type="button" class="btn" data-answer="no">やめる</button><button type="submit" class="btn primary">保存</button></footer></form>', true, true);
+    var finish = function (v) { wrap.remove(); resolve(v); };
+    wrap.addEventListener('click', function (e) { if (e.target.closest('[data-answer]')) finish(null); });
+    wrap.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      finish({ name: wrap.querySelector('#netName').value, kind: wrap.querySelector('#netKind').value, note: wrap.querySelector('#netNote').value });
+    });
+  });
 }
 /** ロゴにする画像を、決めた大きさ（文字数）に収まるまで小さくする。透明なところは残す（PNG）。だめなら白地の JPEG */
 function shrinkLogo(file) {

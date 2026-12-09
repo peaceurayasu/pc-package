@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.162.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.163.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.162.0';
+const APP_VERSION = '0.163.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,23 +16,23 @@ const APP_VERSION = '0.162.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
-  'AdminActions.html': '0.161.0',
+  'AdminActions.html': '0.163.0',
   'AdminCore.html': '0.158.0',
   'AdminCss.html': '0.159.0',
-  'AdminMobile.html': '0.162.0',
-  'AdminModals.html': '0.156.0',
-  'AdminViews.html': '0.158.0',
+  'AdminMobile.html': '0.163.0',
+  'AdminModals.html': '0.163.0',
+  'AdminViews.html': '0.163.0',
   'Alerts.gs': '0.150.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.162.0',
+  'Config.gs': '0.163.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.148.0',
-  'Receiver.gs': '0.156.0',
+  'Receiver.gs': '0.163.0',
   'Records.gs': '0.154.0',
   'Scan.gs': '0.162.0',
-  'Setup.gs': '0.138.0'
+  'Setup.gs': '0.163.0'
 };
 const APP_NAME = '管理システム';
 
@@ -66,6 +66,7 @@ const SHEET_PROJECTS = '開発案件';
 const SHEET_DEALS = '商談';
 const SHEET_SALESLOGS = '営業活動';
 const SHEET_MAKERS = 'メーカー窓口';      // v0.142.0：メーカーのサポート窓口（電話・受付時間など）
+const SHEET_NETDEVICES = 'ネットワーク機器';   // v0.163.0：収集ツールのネットワークスキャンで見つけた機器（顧客ごとの台帳）。最初の受信で作る（初期設定は要らない）
 
 // ---------------------------------------------------------------------------
 // 列の定義  [列名, 型]
@@ -208,6 +209,13 @@ SCHEMA[SHEET_DEALS] = [
 SCHEMA[SHEET_MAKERS] = [
   ['メーカーID', 'text'], ['メーカー名', 'text'], ['窓口', 'text'], ['電話', 'text'], ['受付時間', 'text'], ['URL', 'text'],
   ['メール', 'text'], ['メモ', 'text'], ['登録日時', 'datetime'], ['更新日時', 'datetime']
+];
+// ネットワーク機器台帳（v0.163.0）。MAC アドレス（取れない時はネットワーク＋IP）で同じ機器を見分け、スキャンのたびに最終発見日時を更新する
+SCHEMA[SHEET_NETDEVICES] = [
+  ['ネット機器ID', 'text'], ['顧客ID', 'text'], ['名前', 'text'], ['種類', 'text'], ['種類を固定', 'text'],
+  ['IPアドレス', 'text'], ['MACアドレス', 'text'], ['ホスト名', 'text'], ['機種・画面名', 'text'], ['サーバー', 'text'], ['ポート', 'text'],
+  ['ネットワーク', 'text'], ['見つけたPC', 'text'], ['初回発見日時', 'datetime'], ['最終発見日時', 'datetime'], ['備考', 'text'],
+  ['登録日時', 'datetime'], ['更新日時', 'datetime']
 ];
 SCHEMA[SHEET_SALESLOGS] = [
   ['営業ID', 'text'], ['日付', 'date'], ['区分', 'text'], ['商談ID', 'text'], ['顧客ID', 'text'], ['相手先', 'text'],

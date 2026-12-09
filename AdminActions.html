@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.161.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1690,6 +1690,32 @@ var ACT = {
       var box = $('filesBox'); if (box && S.customerId === customerId) box.innerHTML = filesBoxHtml();
     }).catch(function (e) { el.disabled = false; failToast(e); });
   },
+  reloadNetDevices: function () { S.net = null; var el = $('netBox'); if (el) el.innerHTML = netBoxHtml(); loadNetDevices(true); },
+  editNetDevice: function (el) {
+    var id = el.dataset.id;
+    var d = S.net ? S.net.list.filter(function (x) { return x['ネット機器ID'] === id; })[0] : null;
+    if (!d) return;
+    netDeviceDialog(d).then(function (v) {
+      if (!v) return;
+      call('saveNetDevice', { id: id, name: v.name, kind: v.kind, note: v.note }).then(function (r) {
+        if (S.net) upsert(S.net.list, 'ネット機器ID', r.device);
+        var box = $('netBox'); if (box) box.innerHTML = netBoxHtml();
+        toast('保存しました');
+      }).catch(failToast);
+    });
+  },
+  deleteNetDevice: function (el) {
+    var id = el.dataset.id;
+    var d = S.net ? S.net.list.filter(function (x) { return x['ネット機器ID'] === id; })[0] : null;
+    var label = d ? [d['名前'] || d['機種・画面名'] || d['種類'], d['IPアドレス']].filter(function (x) { return x; }).join(' ') : id;
+    confirmDialog('ネットワーク機器を削除', label + ' を台帳から消します。撤去した機器のときに使います（また見つかれば、新しく入ります）。', '削除する', true).then(function (yes) {
+      if (!yes) return;
+      call('deleteNetDevice', { id: id }).then(function () {
+        if (S.net) S.net.list = S.net.list.filter(function (x) { return x['ネット機器ID'] !== id; });
+        var box = $('netBox'); if (box) box.innerHTML = netBoxHtml();
+      }).catch(failToast);
+    });
+  },
   toggleAttachment: function (el) {
     el.disabled = true;
     call('setAttachmentVisible', { id: el.dataset.id, visible: !el.dataset.on }).then(function (r) {
@@ -1933,7 +1959,7 @@ var ACT = {
       .catch(function (e) { el.disabled = false; failToast(e); });
   },
 
-  openCustomer: function (el) { S.creds = null; S.files = null; S.report = null; S.reportNote = ''; go('customer', { customerId: el.dataset.id, sub: 'devices' }); },
+  openCustomer: function (el) { S.net = null; S.creds = null; S.files = null; S.report = null; S.reportNote = ''; go('customer', { customerId: el.dataset.id, sub: 'devices' }); },
   newRecord: function (el) {
     var preset = S.view === 'customer' ? { '顧客ID': S.customerId, lockCustomer: true } : null;
     openForm(el.dataset.key, null, preset);

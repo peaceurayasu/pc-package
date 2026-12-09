@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.162.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -1034,7 +1034,7 @@ VIEWS.customer = function () {
   var memos = sortedMemos(S.D.memos.filter(mine));
   var cnt = function (g, n) { return S.have[g] ? ' ' + n : ''; };      // まだ届いていないグループの件数は、0 と出さずに空けておく
   var tabs = [['devices', '機器 ' + devs.length], ['activities', '対応' + cnt('act', acts.length)], ['repairs', '修理' + cnt('rep', reps.length)], ['maint', '保守' + cnt('mnt', mnts.length)],
-    ['licenses', 'ライセンス' + cnt('lic', lics.length)], ['credentials', '認証情報'], ['memos', 'メモ' + cnt('misc', memos.length)], ['layout', 'レイアウト'], ['files', '添付'], ['report', 'レポート'], ['year', '1年の振り返り']];
+    ['licenses', 'ライセンス' + cnt('lic', lics.length)], ['credentials', '認証情報'], ['memos', 'メモ' + cnt('misc', memos.length)], ['layout', 'レイアウト'], ['network', 'ネットワーク機器'], ['files', '添付'], ['report', 'レポート'], ['year', '1年の振り返り']];
   if (S.D.me.isAdmin) { tabs.push(['portal', 'お客様ページ']); tabs.push(['receiver', '収集ツール']); }
   var fact = function (label, value, wide) { return value ? '<div' + (wide ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + linkify(value) + '</dd></div>' : ''; };
   // 電話は、押すとかけられる（スマホ。v0.107.0）
@@ -1065,6 +1065,8 @@ VIEWS.customer = function () {
       tableHtml('cMemos', [COL.memoBody, COL.memoBy], memos, { act: 'editRecord:memo', id: function (m) { return m['メモID']; }, empty: 'この顧客のメモはまだありません。お客様には見えません。' });
   } else if (S.sub === 'layout') {
     body = '<h2>レイアウト図</h2><div id="layoutBox">' + layoutBoxHtml() + '</div>';
+  } else if (S.sub === 'network') {
+    body = '<h2><span class="grow">ネットワーク機器台帳</span><button type="button" class="btn small" data-act="reloadNetDevices">読み直す</button></h2><div id="netBox">' + netBoxHtml() + '</div>';
   } else if (S.sub === 'files') {
     body = '<h2>添付</h2><div id="filesBox">' + filesBoxHtml() + '</div>';
   } else if (S.sub === 'report') {

@@ -113,6 +113,51 @@ test('収集ツール：メーカー名を選択肢に当てはめる（短い�
   assert.equal(G.normalizeMaker_('Lenovo', options), '');          // 選択肢に無い
 });
 
+test('ネットワーク台帳：スキャン結果をそろえる（自分・スマホ・重複・おかしな値は捨てる）', () => {
+  const r = plain(G.cleanNetScan_({
+    network: { ip: '192.168.10.23', prefix: 24 },
+    devices: [
+      { ip: '192.168.10.1', mac: '00:a0:de:00:11:22', kind: 'ルーター（ゲートウェイ）', title: 'RTX830', ports: [443, 80, 80, 99999] },
+      { ip: '192.168.10.23', mac: '00-11-22-33-44-55', kind: 'このPC' },
+      { ip: '192.168.10.50', mac: '12-34-56-78-9A-BC', kind: 'PC・NAS' },          // 2文字目が 2 … ランダムMAC
+      { ip: '192.168.10.60', mac: 'DA-00-00-00-00-01', kind: 'スマホ・タブレット（推定）' },
+      { ip: '192.168.10.70', mac: '', kind: 'プリンター・複合機', ports: '9100,80' },
+      { ip: '192.168.10.71', mac: '00-A0-DE-00-11-22', kind: 'NAS' },             // 1件目と同じ MAC
+      { ip: '300.1.1.1', kind: 'NAS' },
+      'x', null
+    ]
+  }));
+  assert.equal(r.network, '192.168.10.0/24');
+  assert.deepEqual(r.devices.map((d) => d.ip), ['192.168.10.1', '192.168.10.70']);
+  assert.equal(r.devices[0].mac, '00-A0-DE-00-11-22');
+  assert.equal(r.devices[0].ports, '80 443');
+  assert.equal(r.devices[1].ports, '80 9100');
+  assert.equal(G.normalizeMac_('000000000000'), '');
+});
+
+test('ネットワーク台帳：MAC で同じ機器を見分け、固定した種類は上書きしない', () => {
+  const rows = [
+    { _row: 2, 'MACアドレス': '00-A0-DE-00-11-22', 'IPアドレス': '192.168.10.1', 'ネットワーク': '192.168.10.0/24', '種類': 'UTM', '種類を固定': 'はい' },
+    { _row: 3, 'MACアドレス': '', 'IPアドレス': '192.168.10.70', 'ネットワーク': '192.168.10.0/24', '種類': '不明', '種類を固定': '' }
+  ];
+  const scan = { network: '192.168.10.0/24', devices: [
+    { ip: '192.168.10.2', mac: '00-A0-DE-00-11-22', host: '', kind: 'ルーター（ゲートウェイ）', title: 'RTX830', server: '', ports: '80' },
+    { ip: '192.168.10.70', mac: '00-80-77-11-22-33', host: 'BRN001', kind: 'プリンター・複合機', title: '', server: '', ports: '9100' },
+    { ip: '192.168.10.80', mac: '00-11-32-AA-BB-CC', host: '', kind: 'NAS', title: 'DS220+', server: '', ports: '5000' }
+  ] };
+  const m = plain(G.mergeNetScan_(rows, scan, '2026-12-09 10:00', 'PC-01'));
+  assert.equal(m.updates.length, 2);
+  assert.equal(m.updates[0].row._row, 2);
+  assert.equal(m.updates[0].changes['IPアドレス'], '192.168.10.2');
+  assert.equal(m.updates[0].changes['種類'], undefined);          // 固定しているので変えない
+  assert.equal(m.updates[1].row._row, 3);                          // MAC の無かった行に MAC を入れて使う
+  assert.equal(m.updates[1].changes['MACアドレス'], '00-80-77-11-22-33');
+  assert.equal(m.updates[1].changes['種類'], 'プリンター・複合機');
+  assert.equal(m.adds.length, 1);
+  assert.equal(m.adds[0]['初回発見日時'], '2026-12-09 10:00');
+  assert.equal(m.adds[0]['見つけたPC'], 'PC-01');
+});
+
 test('ファイルの中身の先頭が、拡張子と合っているか', () => {
   const bytes = (...b) => b.map((x) => (x > 127 ? x - 256 : x));
   assert.equal(G.looksLike_(bytes(0x25, 0x50, 0x44, 0x46, 0x2d), 'pdf'), true);

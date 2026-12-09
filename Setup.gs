@@ -5,7 +5,7 @@
  * 最初に SpreadsheetApp.getUi() を呼ぶ。ウェブアプリ経由で第三者が呼んでも、そこで止まって何も起きない。
  * 仮パスワードは画面のダイアログにだけ出し、戻り値では返さない。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Setup.gs'] = '0.138.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Setup.gs'] = '0.163.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -789,6 +789,7 @@ function unusedSheets_() {
   SHEET_ORDER.forEach(function (n) { keep[n] = true; });
   keep[SHEET_AUDIT_ARCHIVE] = true;
   keep[SHEET_ACTIVITIES_ARCHIVE] = true;
+  keep[SHEET_NETDEVICES] = true;      // v0.163.0：最初の受信で作る（SHEET_ORDER には入れない）
   const out = { safe: [], others: [], blocked: [] };
   ss.getSheets().forEach(function (sh) {
     const name = sh.getName();
