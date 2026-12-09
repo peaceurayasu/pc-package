@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.163.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.164.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.163.0';
+const APP_VERSION = '0.164.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,20 +16,20 @@ const APP_VERSION = '0.163.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
-  'AdminActions.html': '0.163.0',
+  'AdminActions.html': '0.164.0',
   'AdminCore.html': '0.158.0',
   'AdminCss.html': '0.159.0',
   'AdminMobile.html': '0.163.0',
-  'AdminModals.html': '0.163.0',
+  'AdminModals.html': '0.164.0',
   'AdminViews.html': '0.163.0',
   'Alerts.gs': '0.150.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.163.0',
+  'Config.gs': '0.164.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
-  'Portal.html': '0.148.0',
-  'Receiver.gs': '0.163.0',
+  'Portal.html': '0.164.0',
+  'Receiver.gs': '0.164.0',
   'Records.gs': '0.154.0',
   'Scan.gs': '0.162.0',
   'Setup.gs': '0.163.0'
@@ -215,7 +215,7 @@ SCHEMA[SHEET_NETDEVICES] = [
   ['ネット機器ID', 'text'], ['顧客ID', 'text'], ['名前', 'text'], ['種類', 'text'], ['種類を固定', 'text'],
   ['IPアドレス', 'text'], ['MACアドレス', 'text'], ['ホスト名', 'text'], ['機種・画面名', 'text'], ['サーバー', 'text'], ['ポート', 'text'],
   ['ネットワーク', 'text'], ['見つけたPC', 'text'], ['初回発見日時', 'datetime'], ['最終発見日時', 'datetime'], ['備考', 'text'],
-  ['登録日時', 'datetime'], ['更新日時', 'datetime']
+  ['登録日時', 'datetime'], ['更新日時', 'datetime'], ['メーカー', 'text']      // メーカー：v0.164.0（MAC・UPnP から。古いシートには受信の時に右端へ足す）
 ];
 SCHEMA[SHEET_SALESLOGS] = [
   ['営業ID', 'text'], ['日付', 'date'], ['区分', 'text'], ['商談ID', 'text'], ['顧客ID', 'text'], ['相手先', 'text'],
@@ -345,7 +345,7 @@ const LAYOUT_BOX_TYPES = ['rect', 'circle', 'desk', 'chair', 'shelf', 'rack', 'c
 const LAYOUT_LINE_TYPES = ['line', 'arrow'];
 const LAYOUT_POLY_MAX_POINTS = 20;        // 折れ線1本の点の数
 // 幹線図（v0.71.0）：ネットワーク機器の記号（net）と、記号どうしをつなぐ回線（link）
-const LAYOUT_NET_KINDS = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'port'];
+const LAYOUT_NET_KINDS = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'cam', 'pc', 'port'];   // cam・pc：v0.164.0
 const LAYOUT_LINK_KINDS = ['wan', 'trunk', 'lan', 'wifi'];
 const LAYOUT_ICONS = ['🖨️', '📠', '📡', '🗄️', '💾', '☎️', '📺', '🚪', '🪟', '🔌', '🪴', '🚻'];
 const AUDIT_VIEW_MAX = 500;

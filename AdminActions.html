@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.164.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1343,7 +1343,45 @@ var ACT = {
   },
   layoutNetTplPick: function () {
     openModal('<header><h2>幹線図テンプレートを置く</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header><div class="body"><p class="note" style="margin:0 0 8px">ネットワーク機器の記号と回線を、まとめて置きます。置いた後、名前・IPアドレス・位置を1つずつ直せます（回線は、機器を動かすとついてきます）。間取り図の上に重ねて置くこともできます。</p><div class="tpl-grid">' +
+      '<button type="button" class="btn" data-act="layoutNetAuto">ネットワーク機器台帳から自動で作る<span>収集ツールのスキャン結果から、ルーター・スイッチ・各機器を並べます</span></button>' +
       LAY_NET_TEMPLATES.map(function (tp) { return '<button type="button" class="btn" data-act="layoutNetTplAdd" data-key="' + tp.key + '">' + esc(tp.name) + '<span>' + esc(tp.sub) + '</span></button>'; }).join('') + '</div></div>', true, true);
+  },
+  // 台帳の機器から幹線図を作って、今の図に置く（v0.164.0）
+  layoutNetAuto: function (el) {
+    closeModal(el);
+    var id = L.customerId;
+    var place = function (list) {
+      if (L.customerId !== id || !L.data || !L.edit) return;
+      if (!list.length) { toast('ネットワーク機器台帳が空です。収集ツールで「機器スキャン」を実行してください'); return; }
+      L.conn = null;
+      var n = layoutPlaceNet(netAutoTemplate(list));
+      if (n) toast('台帳から幹線図を置きました。配線は推定なので、実際に合わせて動かしてください');
+    };
+    if (S.net && S.net.customerId === id) { place(S.net.list); return; }
+    call('listNetDevices', { customerId: id }).then(function (r) {
+      S.net = { customerId: id, list: r.devices || [] };
+      place(S.net.list);
+    }).catch(failToast);
+  },
+  // 台帳の機器から、新しいレイアウトとして幹線図を作り、レイアウトのタブで開く（v0.164.0）
+  netAutoLayout: function (el) {
+    var n = S.net;
+    if (!n || n.customerId !== S.customerId || !n.list.length) { toast('台帳に機器がありません'); return; }
+    var id = S.customerId, d = new Date();
+    var name = 'ネットワーク図（自動 ' + (d.getMonth() + 1) + '/' + d.getDate() + '）';
+    var elements = netTplElements(netAutoTemplate(n.list), 4 / 3, 1);
+    el.disabled = true;
+    call('createLayout', { customerId: id, name: name }).then(function (r) {
+      var layoutId = r.layout['レイアウトID'];
+      return call('saveLayout', { layoutId: layoutId, elements: elements, backgroundColor: '#ffffff' }).then(function () { return layoutId; });
+    }).then(function (layoutId) {
+      el.disabled = false;
+      if (S.customerId !== id) return;
+      L.customerId = ''; L.list = null;           // レイアウトの一覧を読み直して、作った図を開く
+      S.layOpenAfter = layoutId;
+      S.sub = 'layout'; render();
+      toast('「' + name + '」を作りました。「編集する」で位置や名前を直せます');
+    }).catch(function (e) { el.disabled = false; failToast(e); });
   },
   layoutNetTplAdd: function (el) {
     var tp = LAY_NET_TEMPLATES.filter(function (x) { return x.key === el.dataset.key; })[0];

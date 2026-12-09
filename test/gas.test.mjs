@@ -117,7 +117,7 @@ test('ネットワーク台帳：スキャン結果をそろえる（自分・�
   const r = plain(G.cleanNetScan_({
     network: { ip: '192.168.10.23', prefix: 24 },
     devices: [
-      { ip: '192.168.10.1', mac: '00:a0:de:00:11:22', kind: 'ルーター（ゲートウェイ）', title: 'RTX830', ports: [443, 80, 80, 99999] },
+      { ip: '192.168.10.1', mac: '00:a0:de:00:11:22', kind: 'ルーター（ゲートウェイ）', title: 'RTX830', ports: [443, 80, 80, 99999], vendor: 'YAMAHA' },
       { ip: '192.168.10.23', mac: '00-11-22-33-44-55', kind: 'このPC' },
       { ip: '192.168.10.50', mac: '12-34-56-78-9A-BC', kind: 'PC・NAS' },          // 2文字目が 2 … ランダムMAC
       { ip: '192.168.10.60', mac: 'DA-00-00-00-00-01', kind: 'スマホ・タブレット（推定）' },
@@ -132,6 +132,8 @@ test('ネットワーク台帳：スキャン結果をそろえる（自分・�
   assert.equal(r.devices[0].mac, '00-A0-DE-00-11-22');
   assert.equal(r.devices[0].ports, '80 443');
   assert.equal(r.devices[1].ports, '80 9100');
+  assert.equal(r.devices[0].vendor, 'YAMAHA');
+  assert.equal(r.devices[1].vendor, '');          // 古いツール（v1.16）は送ってこない
   assert.equal(G.normalizeMac_('000000000000'), '');
 });
 
@@ -143,7 +145,7 @@ test('ネットワーク台帳：MAC で同じ機器を見分け、固定した�
   const scan = { network: '192.168.10.0/24', devices: [
     { ip: '192.168.10.2', mac: '00-A0-DE-00-11-22', host: '', kind: 'ルーター（ゲートウェイ）', title: 'RTX830', server: '', ports: '80' },
     { ip: '192.168.10.70', mac: '00-80-77-11-22-33', host: 'BRN001', kind: 'プリンター・複合機', title: '', server: '', ports: '9100' },
-    { ip: '192.168.10.80', mac: '00-11-32-AA-BB-CC', host: '', kind: 'NAS', title: 'DS220+', server: '', ports: '5000' }
+    { ip: '192.168.10.80', mac: '00-11-32-AA-BB-CC', host: '', kind: 'NAS', title: 'DS220+', server: '', ports: '5000', vendor: 'Synology' }
   ] };
   const m = plain(G.mergeNetScan_(rows, scan, '2026-12-09 10:00', 'PC-01'));
   assert.equal(m.updates.length, 2);
@@ -156,6 +158,10 @@ test('ネットワーク台帳：MAC で同じ機器を見分け、固定した�
   assert.equal(m.adds.length, 1);
   assert.equal(m.adds[0]['初回発見日時'], '2026-12-09 10:00');
   assert.equal(m.adds[0]['見つけたPC'], 'PC-01');
+  assert.equal(m.adds[0]['メーカー'], 'Synology');
+  assert.equal(m.updates[0].changes['メーカー'], undefined);      // 送ってこなかったメーカーは消さない
+  assert.ok(G.SCHEMA[G.SHEET_NETDEVICES].some((c) => c[0] === 'メーカー'));
+  assert.ok(G.LAYOUT_NET_KINDS.includes('cam') && G.LAYOUT_NET_KINDS.includes('pc'));
 });
 
 test('ファイルの中身の先頭が、拡張子と合っているか', () => {

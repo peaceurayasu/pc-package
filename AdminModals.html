@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.164.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -275,7 +275,7 @@ function netState(d, scans) {
 function netBoxHtml() {
   var n = S.net;
   if (!n || n.customerId !== S.customerId) return '<p class="empty">読み込んでいます…</p>';
-  var how = '<p class="note">この顧客のPCで、収集ツール（v1.16.0〜）の「ネットワーク診断」→「機器スキャン」を実行すると、見つかったルーター・UTM・NAS・プリンター・アクセスポイントなどが自動でここに入ります。' +
+  var how = '<p class="note">この顧客のPCで、収集ツール（v1.16.0〜。PC名・メーカーは v1.17.0〜）の「ネットワーク診断」→「機器スキャン」を実行すると、見つかったルーター・UTM・NAS・プリンター・アクセスポイントなどが自動でここに入ります。' +
     '同じ機器は MAC アドレスで見分けるので、IP が変わっても1台のままです。スマホ（ランダムな MAC）とスキャンしたPC自身は入りません。</p>';
   if (!n.list.length) return '<div class="pad">' + how + '<p class="empty">まだスキャン結果が届いていません。</p></div>';
   var scans = netScans(n.list);
@@ -292,7 +292,9 @@ function netBoxHtml() {
     }).join('') +
     '<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">' + Object.keys(counts).sort(function (a, b) { return netKindRank(a) - netKindRank(b) || (a < b ? -1 : 1); }).map(function (k) { return fchip(k, counts[k]); }).join('') +
     (nNew ? fchip('新しく見つかった', nNew, 'warn') : '') + (nGone ? fchip('前回見つからない', nGone) : '') + '</div>' + how + '</div>';
-  return head + tableHtml('cNet', [
+  var auto = '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px"><button type="button" class="btn" data-act="netAutoLayout">幹線図を自動で作る</button>' +
+    '<span class="minor">台帳の機器から「インターネット → ルーター → スイッチ → 各機器」の図を、新しいレイアウトとして作ります（配線は推定。作った後に動かして直せます）。</span></div>';
+  return head.replace(/<\/div>$/, auto + '</div>') + tableHtml('cNet', [
     { label: '種類', cls: 'nowrap', html: function (d) {
       var st = netState(d, scans);
       return esc(d['種類'] || '不明') + (d['種類を固定'] === 'はい' ? ' <span class="minor" title="手で直した種類（スキャンで上書きしません）">✎</span>' : '') +
@@ -300,7 +302,7 @@ function netBoxHtml() {
     }, key: function (d) { return netKindRank(d['種類']); } },
     { label: '名前・機種', cls: 'title strong', html: function (d) {
       var main = d['名前'] || d['機種・画面名'] || d['ホスト名'] || '（名前なし）';
-      var sub = [d['名前'] ? d['機種・画面名'] : '', d['サーバー'], d['備考']].filter(function (x) { return x; }).join(' / ');
+      var sub = [d['メーカー'], d['名前'] ? d['機種・画面名'] : '', d['サーバー'], d['備考']].filter(function (x) { return x; }).join(' / ');
       return esc(main) + (sub ? '<span class="minor">' + esc(sub) + '</span>' : '');
     }, key: function (d) { return d['名前'] || d['機種・画面名'] || ''; } },
     { label: 'IPアドレス', cls: 'nowrap', html: function (d) {
@@ -328,7 +330,7 @@ function netDeviceDialog(d) {
       kinds.map(function (k) { return '<option' + (fixed && k === d['種類'] ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('');
     var wrap = openModal('<header><h2>ネットワーク機器を編集</h2><button type="button" class="x" data-answer="no" aria-label="閉じる">×</button></header>' +
       '<form novalidate><div class="body">' +
-      '<p class="note" style="margin-top:0">' + esc([d['IPアドレス'], d['MACアドレス'], d['機種・画面名'], d['ホスト名']].filter(function (x) { return x; }).join(' / ')) + '</p>' +
+      '<p class="note" style="margin-top:0">' + esc([d['IPアドレス'], d['MACアドレス'], d['メーカー'], d['機種・画面名'], d['ホスト名']].filter(function (x) { return x; }).join(' / ')) + '</p>' +
       '<div class="field"><label for="netName">名前（例：1階 複合機、事務所 NAS）</label><input type="text" id="netName" maxlength="80" value="' + esc(d['名前'] || '') + '"></div>' +
       '<div class="field"><label for="netKind">種類（直すと、次のスキャンで上書きしません）</label><select id="netKind">' + opts + '</select></div>' +
       '<div class="field"><label for="netNote">備考（設置場所・管理者・保守の連絡先など）</label><textarea id="netNote" rows="3" maxlength="500">' + esc(d['備考'] || '') + '</textarea></div>' +
@@ -455,11 +457,12 @@ function reportHtml(d, note) {
 // ===========================================================================
 var L = null;
 // 幹線図（v0.71.0）。ネットワーク機器の記号 net：[記号の文字, 名前, 色]。回線 link：[名前, 色, 太さ, 点線]
-var NET_ORDER = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'port'];
+var NET_ORDER = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'cam', 'pc', 'port'];
 var NET_KINDS = {
   onu: ['ONU', '回線終端装置（ONU）', '#17508f'], router: ['RT', 'ルーター', '#2d6a4f'], fw: ['FW', 'UTM・ファイアウォール', '#b3261e'],
   hub: ['SW', 'スイッチ・HUB', '#0f766e'], ap: ['AP', '無線アクセスポイント', '#b36b00'], nas: ['NAS', 'NAS', '#6b4e9b'],
-  server: ['SV', 'サーバー', '#3d4854'], mfp: ['複合', '複合機', '#7a5c2e'], port: ['LAN', '情報コンセント', '#5b6876']
+  server: ['SV', 'サーバー', '#3d4854'], mfp: ['複合', '複合機', '#7a5c2e'], cam: ['CAM', 'ネットワークカメラ', '#8a3b6f'],
+  pc: ['PC', 'PC・端末', '#455a64'], port: ['LAN', '情報コンセント', '#5b6876']
 };
 var LINK_ORDER = ['wan', 'trunk', 'lan', 'wifi'];
 var LINK_KINDS = { wan: ['外部回線（光など）', '#17508f', 3, ''], trunk: ['幹線', '#b3261e', 4.2, ''], lan: ['LAN', '#2d6a4f', 2, ''], wifi: ['無線', '#b36b00', 2, '8 7'] };
@@ -648,7 +651,20 @@ function layoutPlace(items, stagger) {
 function layoutPlaceNet(tpl) {
   var count = tpl.rects.length * 2 + tpl.nodes.length + tpl.links.length;
   if (!layoutRoom(count)) return 0;
-  var H = 1000 / L.ratio, list = L.data.elements, b = [Infinity, Infinity, 0, 0];
+  var list = L.data.elements;
+  layoutPushUndo();
+  var made = [];
+  netTplElements(tpl, L.ratio, Number(layNetNextId(list).slice(1))).forEach(function (x) { list.push(x); made.push(list.length - 1); });
+  L.sels = made; L.pt = -1;
+  layoutChanged();
+  return made.length;
+}
+/**
+ * テンプレートを、図形の並びにする（v0.164.0。画面の状態を使わないので、新しいレイアウトにもそのまま保存できる）。
+ * 記号の番号は first から付ける。nodes の 6番目・7番目（あれば）は IP アドレス・メモ。
+ */
+function netTplElements(tpl, ratio, first) {
+  var H = 1000 / (ratio || 4 / 3), out = [], b = [Infinity, Infinity, 0, 0];
   var grow = function (x, y, w, h) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x + w); b[3] = Math.max(b[3], y + h); };
   tpl.rects.forEach(function (r) { grow(r[0], r[1], r[2], r[3]); });
   tpl.nodes.forEach(function (n) { grow(n[2] - 70, n[3] - 45, 140, 100); });
@@ -656,20 +672,76 @@ function layoutPlaceNet(tpl) {
   var k = Math.min(1, 980 / Math.max(tw, 1), (H - 16) / Math.max(th, 1));
   var ox = Math.max(0, (1000 - tw * k) / 2) - b[0] * k, oy = Math.max(0, (H - th * k) / 2) - b[1] * k;
   var px = function (v) { return layR2((ox + v * k) / 10); }, py = function (v) { return layR2((oy + v * k) / H * 100); };
-  layoutPushUndo();
-  var made = [], ids = {}, n = Number(layNetNextId(list).slice(1));
+  var ids = {}, n = first || 1;
   tpl.rects.forEach(function (r) {
-    list.push({ type: 'rect', x: px(r[0]), y: py(r[1]), w: layR2(r[2] * k / 10), h: layR2(r[3] * k / H * 100), color: '', text: '' }); made.push(list.length - 1);
-    list.push({ type: 'text', x: px(r[0] + 14), y: py(r[1] + 8), text: r[4], size: Math.min(48, Math.max(8, Math.round(18 * k))), color: '' }); made.push(list.length - 1);
+    out.push({ type: 'rect', x: px(r[0]), y: py(r[1]), w: layR2(r[2] * k / 10), h: layR2(r[3] * k / H * 100), color: '', text: '' });
+    out.push({ type: 'text', x: px(r[0] + 14), y: py(r[1] + 8), text: r[4], size: Math.min(48, Math.max(8, Math.round(18 * k))), color: '' });
   });
   tpl.nodes.forEach(function (nd) {
     ids[nd[0]] = 'n' + (n++);
-    list.push({ type: 'net', id: ids[nd[0]], kind: nd[1], x: px(nd[2]), y: py(nd[3]), size: Math.min(60, Math.max(16, Math.round(30 * k))), text: nd[4], ip: '', note: '', deviceId: '' }); made.push(list.length - 1);
+    out.push({ type: 'net', id: ids[nd[0]], kind: nd[1], x: px(nd[2]), y: py(nd[3]), size: Math.min(60, Math.max(16, Math.round(30 * k))), text: String(nd[4] || '').slice(0, 30), ip: String(nd[5] || '').slice(0, 45), note: String(nd[6] || '').slice(0, 60), deviceId: '' });
   });
-  tpl.links.forEach(function (l) { list.push({ type: 'link', a: ids[l[0]], b: ids[l[1]], kind: l[2], text: l[3] }); made.push(list.length - 1); });
-  L.sels = made; L.pt = -1;
-  layoutChanged();
-  return made.length;
+  tpl.links.forEach(function (l) { out.push({ type: 'link', a: ids[l[0]], b: ids[l[1]], kind: l[2], text: l[3] }); });
+  return out;
+}
+/** 台帳の「種類」を、幹線図の記号の種類にする（v0.164.0。収集ツールのネットワーク図と同じ分け方） */
+function netKindCode(kind) {
+  var k = String(kind || '');
+  if (/UTM/.test(k)) return 'fw';
+  if (/ルーター/.test(k)) return 'router';
+  if (/スイッチ/.test(k)) return 'hub';
+  if (/アクセスポイント/.test(k)) return 'ap';
+  if (/NAS/.test(k)) return 'nas';
+  if (/サーバー/.test(k)) return 'server';
+  if (/プリンター|複合機/.test(k)) return 'mfp';
+  if (/カメラ/.test(k)) return 'cam';
+  if (/PC|Mac/.test(k)) return 'pc';
+  return '';
+}
+/**
+ * 台帳の機器から、幹線図のテンプレート（LAY_NET_TEMPLATES と同じ形）を作る（v0.164.0）。
+ *   インターネット（ONU）→ ゲートウェイ（ルーター・UTM）→ スイッチ（推定）→ 種類ごとの機器。
+ *   配線は分からないので推定の形。1種類が9台以上・PC・その他は、まとめて1つの記号にする。前回のスキャンで見つからない機器は入れない。
+ */
+function netAutoTemplate(list) {
+  var scans = netScans(list);
+  var devs = list.filter(function (d) { return netState(d, scans) !== 'gone'; })
+    .sort(function (a, b) { return netIpNum(a['IPアドレス']) - netIpNum(b['IPアドレス']); });
+  var label = function (d) { return String(d['名前'] || d['機種・画面名'] || d['ホスト名'] || String(d['種類'] || '').replace(/（.*?）/g, '')).slice(0, 30); };
+  var note = function (d) { return [d['メーカー'], d['名前'] ? d['機種・画面名'] : ''].filter(function (x) { return x; }).join(' ').slice(0, 60); };
+  var gw = devs.filter(function (d) { return /ゲートウェイ/.test(d['種類'] || ''); })[0] ||
+    devs.filter(function (d) { return /^(fw|router)$/.test(netKindCode(d['種類'])); })[0] || null;
+  var nodes = [['a', 'onu', 500, 70, 'インターネット（ONU）']];
+  var links = [];
+  nodes.push(gw ? ['b', /UTM/.test(gw['種類']) ? 'fw' : 'router', 500, 200, label(gw), gw['IPアドレス'], note(gw)] : ['b', 'router', 500, 200, 'ルーター']);
+  links.push(['a', 'b', 'wan', '光回線']);
+  nodes.push(['c', 'hub', 500, 340, 'スイッチ（推定）']);
+  links.push(['b', 'c', 'trunk', '']);
+  var groups = {}, pcs = 0, others = 0;
+  devs.forEach(function (d) {
+    if (d === gw) return;
+    var c = netKindCode(d['種類']);
+    if (c === 'pc') { pcs++; return; }
+    if (!c) { others++; return; }
+    (groups[c] = groups[c] || []).push(d);
+  });
+  var ends = [];
+  ['router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'cam'].forEach(function (c) {
+    var g = groups[c];
+    if (!g) return;
+    if (g.length > 8) { ends.push([c, String(g[0]['種類'] || '').replace(/（.*?）/g, '') + ' ' + g.length + '台', '', '']); return; }
+    g.forEach(function (d) { ends.push([c, label(d), d['IPアドレス'], note(d)]); });
+  });
+  if (pcs) ends.push(['pc', 'PC ' + pcs + '台', '', '']);
+  if (others) ends.push(['pc', 'その他の機器 ' + others + '台', '', 'スマホ・家電など']);
+  var per = 7;
+  ends.forEach(function (e, i) {
+    var row = Math.floor(i / per), inRow = Math.min(per, ends.length - row * per), col = i % per;
+    var id = 'e' + i;
+    nodes.push([id, e[0], Math.round(1000 * (col + 0.5) / inRow), 520 + row * 160, e[1], e[2], e[3]]);
+    links.push(['c', id, e[0] === 'hub' ? 'trunk' : 'lan', '']);
+  });
+  return { key: 'auto', name: '台帳から自動', sub: '', rects: [], nodes: nodes, links: links };
 }
 /** 2つの記号を回線でつなぐ。もうつないであれば、種類を変える */
 function layoutConnectPair(a, b, kind) {
@@ -700,7 +772,10 @@ function loadLayouts() {
   call('listLayouts', { customerId: id }).then(function (r) {
     if (L.customerId !== id) return;
     L.list = r.layouts;
-    if (L.list.length) loadLayout(L.list[0]['レイアウトID']); else drawLayoutBox();
+    // 台帳から作った幹線図など、開きたいレイアウトが決まっていれば、それを開く（v0.164.0）
+    var want = S.layOpenAfter; S.layOpenAfter = '';
+    var hit = want && L.list.filter(function (l) { return l['レイアウトID'] === want; })[0];
+    if (hit) loadLayout(want); else if (L.list.length) loadLayout(L.list[0]['レイアウトID']); else drawLayoutBox();
   }).catch(failToast);
 }
 function loadLayout(layoutId) {

@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.163.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.164.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -296,7 +296,7 @@ function cleanIpv4_(v) {
 
 /**
  * 送られてきたスキャン結果を、決めた形にそろえる（テストする）。
- * @return {{network:string, devices:Array<{ip:string, mac:string, host:string, kind:string, title:string, server:string, ports:string}>}}
+ * @return {{network:string, devices:Array<{ip:string, mac:string, host:string, kind:string, title:string, server:string, ports:string, vendor:string}>}}
  */
 function cleanNetScan_(payload) {
   const p = payload || {};
@@ -328,7 +328,7 @@ function cleanNetScan_(payload) {
     const ports = (Array.isArray(d.ports) ? d.ports : String(d.ports || '').split(/[^0-9]+/))
       .map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0 && x < 65536; })
       .filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; }).slice(0, 20);
-    out.push({ ip: ip, mac: mac, host: text(d.host, 120), kind: kind || '不明', title: text(d.title, 120), server: text(d.server, 120), ports: ports.join(' ') });
+    out.push({ ip: ip, mac: mac, host: text(d.host, 120), kind: kind || '不明', title: text(d.title, 120), server: text(d.server, 120), ports: ports.join(' '), vendor: text(d.vendor, 60) });
   });
   return { network: network, devices: out };
 }
@@ -362,13 +362,14 @@ function mergeNetScan_(rows, scan, now, pcName) {
       if (d.title) ch['機種・画面名'] = d.title;
       if (d.server) ch['サーバー'] = d.server;
       if (d.ports) ch['ポート'] = d.ports;
+      if (d.vendor) ch['メーカー'] = d.vendor;
       if (row['種類を固定'] !== YES && d.kind && d.kind !== '不明') ch['種類'] = d.kind;
       updates.push({ row: row, changes: ch });
     } else {
       adds.push({
         '顧客ID': '', '名前': '', '種類': d.kind, '種類を固定': '', 'IPアドレス': d.ip, 'MACアドレス': d.mac, 'ホスト名': d.host,
         '機種・画面名': d.title, 'サーバー': d.server, 'ポート': d.ports, 'ネットワーク': scan.network, '見つけたPC': pcName,
-        '初回発見日時': now, '最終発見日時': now, '備考': '', '登録日時': now, '更新日時': now
+        '初回発見日時': now, '最終発見日時': now, '備考': '', '登録日時': now, '更新日時': now, 'メーカー': d.vendor || ''
       });
     }
   });
@@ -402,6 +403,7 @@ function receiveNetScan_(customerId, payload, tokenless) {
     customerId = String(devIds[String(diag['機器ID'])]['顧客ID']);
 
     ensureSheet_(SHEET_NETDEVICES);
+    ensureColumns_(SHEET_NETDEVICES);     // v0.163.0 で作ったシートに、後から増えた列（メーカー）を足す
     const mine = netDeviceRows_().filter(function (r) { return String(r['顧客ID']) === customerId; });
     const now = nowStamp_();
     const m = mergeNetScan_(mine, scan, now, computerName);

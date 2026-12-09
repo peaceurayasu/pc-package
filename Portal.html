@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
-<meta name="file-version" content="@file-version 0.148.0">
+<meta name="file-version" content="@file-version 0.164.0">
 <head>
 <meta charset="utf-8">
 <base target="_top">
@@ -282,9 +282,10 @@ function gas(fn, params, onOk, onNg) {
 var NET_KINDS = {
   onu: ['ONU', '回線終端装置（ONU）', '#17508f'], router: ['RT', 'ルーター', '#2d6a4f'], fw: ['FW', 'UTM・ファイアウォール', '#b3261e'],
   hub: ['SW', 'スイッチ・HUB', '#0f766e'], ap: ['AP', '無線アクセスポイント', '#b36b00'], nas: ['NAS', 'NAS', '#6b4e9b'],
-  server: ['SV', 'サーバー', '#3d4854'], mfp: ['複合', '複合機', '#7a5c2e'], port: ['LAN', '情報コンセント', '#5b6876']
+  server: ['SV', 'サーバー', '#3d4854'], mfp: ['複合', '複合機', '#7a5c2e'], cam: ['CAM', 'ネットワークカメラ', '#8a3b6f'],
+  pc: ['PC', 'PC・端末', '#455a64'], port: ['LAN', '情報コンセント', '#5b6876']
 };
-var NET_ORDER = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'port'];
+var NET_ORDER = ['onu', 'router', 'fw', 'hub', 'ap', 'nas', 'server', 'mfp', 'cam', 'pc', 'port'];
 var LINK_ORDER = ['wan', 'trunk', 'lan', 'wifi'];
 var LINK_KINDS = { wan: ['外部回線（光など）', '#17508f', 3, ''], trunk: ['幹線', '#b3261e', 4.2, ''], lan: ['LAN', '#2d6a4f', 2, ''], wifi: ['無線', '#b36b00', 2, '8 7'] };
 function layoutLegendHtml(data, fit) {
