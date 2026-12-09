@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.164.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.165.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -328,7 +328,8 @@ function cleanNetScan_(payload) {
     const ports = (Array.isArray(d.ports) ? d.ports : String(d.ports || '').split(/[^0-9]+/))
       .map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0 && x < 65536; })
       .filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; }).slice(0, 20);
-    out.push({ ip: ip, mac: mac, host: text(d.host, 120), kind: kind || '不明', title: text(d.title, 120), server: text(d.server, 120), ports: ports.join(' '), vendor: text(d.vendor, 60) });
+    out.push({ ip: ip, mac: mac, host: text(d.host, 120), kind: kind || '不明', title: text(d.title, 120), server: text(d.server, 120), ports: ports.join(' '), vendor: text(d.vendor, 60),
+      risks: d.risks === undefined || d.risks === null ? null : text(d.risks, 300) });     // risks：v1.18.0〜のツールだけ送る（null ＝ 送ってこない。消さない）
   });
   return { network: network, devices: out };
 }
@@ -363,18 +364,38 @@ function mergeNetScan_(rows, scan, now, pcName) {
       if (d.server) ch['サーバー'] = d.server;
       if (d.ports) ch['ポート'] = d.ports;
       if (d.vendor) ch['メーカー'] = d.vendor;
+      if (d.risks !== null && d.risks !== undefined) ch['注意点'] = d.risks;      // 直したら消える
       if (row['種類を固定'] !== YES && d.kind && d.kind !== '不明') ch['種類'] = d.kind;
       updates.push({ row: row, changes: ch });
     } else {
       adds.push({
         '顧客ID': '', '名前': '', '種類': d.kind, '種類を固定': '', 'IPアドレス': d.ip, 'MACアドレス': d.mac, 'ホスト名': d.host,
         '機種・画面名': d.title, 'サーバー': d.server, 'ポート': d.ports, 'ネットワーク': scan.network, '見つけたPC': pcName,
-        '初回発見日時': now, '最終発見日時': now, '備考': '', '登録日時': now, '更新日時': now, 'メーカー': d.vendor || ''
+        '初回発見日時': now, '最終発見日時': now, '備考': '', '登録日時': now, '更新日時': now, 'メーカー': d.vendor || '', '注意点': d.risks || ''
       });
     }
   });
   return { updates: updates, adds: adds };
 }
+
+/**
+ * ツールへ返す、台帳で付けた名前・直した種類・備考（v0.165.0。ツールの一覧と図に出す。テストする）。
+ * MAC のある行は MAC で、MAC の無い行は同じネットワークの IP で結びつける。
+ */
+function netNamesFor_(rows, network) {
+  return rows.filter(function (r) {
+    if (!(r['名前'] || r['種類を固定'] === YES || r['備考'])) return false;
+    return !!normalizeMac_(r['MACアドレス']) || String(r['ネットワーク']) === network;
+  }).slice(0, NETSCAN_MAX_DEVICES).map(function (r) {
+    return {
+      mac: normalizeMac_(r['MACアドレス']), ip: String(r['IPアドレス'] || ''), name: String(r['名前'] || ''),
+      kind: r['種類を固定'] === YES ? String(r['種類'] || '') : '', note: String(r['備考'] || '').replace(/\s+/g, ' ').slice(0, 60)
+    };
+  });
+}
+
+/** 台帳の要対応は、機器の要対応（機器診断を見ている控え）の中で作るので、台帳を書いたら機器診断の印も変える（v0.165.0） */
+function netAlertsDirty_() { markDirty_(SHEET_DIAGNOSTICS); }
 
 function netDeviceRows_() {
   return getSs_().getSheetByName(SHEET_NETDEVICES) ? readTable_(SHEET_NETDEVICES).rows : [];
@@ -405,6 +426,13 @@ function receiveNetScan_(customerId, payload, tokenless) {
     ensureSheet_(SHEET_NETDEVICES);
     ensureColumns_(SHEET_NETDEVICES);     // v0.163.0 で作ったシートに、後から増えた列（メーカー）を足す
     const mine = netDeviceRows_().filter(function (r) { return String(r['顧客ID']) === customerId; });
+    const owner = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return String(c['顧客ID']) === customerId; })[0];
+    const customerName = owner ? String(owner['顧客名']) : '';
+    // 自動スキャン（週1回）は、台帳にもうあるネットワークの時だけ入れる（持ち出したノートPCが、よそのネットワークを入れないように。v0.165.0）
+    if (payload.auto === true && !mine.some(function (r) { return String(r['ネットワーク']) === scan.network; })) {
+      return { customerName: customerName, added: 0, updated: 0, skipped: 0, total: mine.length, unknownNetwork: true, names: [] };
+    }
+    const names = netNamesFor_(mine, scan.network);
     const now = nowStamp_();
     const m = mergeNetScan_(mine, scan, now, computerName);
     let adds = m.adds;
@@ -429,8 +457,8 @@ function receiveNetScan_(customerId, payload, tokenless) {
       appendRecords_(SHEET_NETDEVICES, adds);
       logAudit_('ネットワーク機器の発見', adds.length + '台', customerId, '', '', adds.map(function (a) { return a['種類'] + ' ' + a['IPアドレス']; }).slice(0, 10).join(' / '), tokenless ? '収集ツール（トークンなし）' : '収集ツール');
     }
-    const owner = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return String(c['顧客ID']) === customerId; })[0];
-    return { customerName: owner ? String(owner['顧客名']) : '', added: adds.length, updated: m.updates.length, skipped: skipped, total: mine.length + adds.length };
+    netAlertsDirty_();
+    return { customerName: customerName, added: adds.length, updated: m.updates.length, skipped: skipped, total: mine.length + adds.length, names: names };
   });
 }
 
@@ -463,6 +491,7 @@ function saveNetDevice(params) {
         if (kind) { ch['種類'] = kind; ch['種類を固定'] = YES; } else { ch['種類を固定'] = ''; }
       }
       updateRecord_(SHEET_NETDEVICES, row._row, ch);
+      netAlertsDirty_();
       logAudit_('ネットワーク機器の編集', String(row['ネット機器ID']), String(row['顧客ID']), '', '', [ch['名前'], ch['種類']].filter(function (x) { return x; }).join(' / '), me.name);
       return { device: publicRecord_(findById_(SHEET_NETDEVICES, 'ネット機器ID', p.id)) };
     });
@@ -479,6 +508,7 @@ function deleteNetDevice(params) {
       const row = findById_(SHEET_NETDEVICES, 'ネット機器ID', p.id);
       if (!row) return { id: String(p.id) };
       deleteRecord_(SHEET_NETDEVICES, row._row);
+      netAlertsDirty_();
       logAudit_('ネットワーク機器の削除', String(row['ネット機器ID']), String(row['顧客ID']), '', [row['種類'], row['IPアドレス'], row['MACアドレス']].join(' / '), '', me.name);
       return { id: String(row['ネット機器ID']) };
     });

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.163.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.165.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -697,7 +697,7 @@ function restoreLoc(l) {
   if (v === 'customer') { if (!l.c || !own(IDX.cust, l.c)) return false; }
   else if (!own(VIEWS, v) && !(isPhone() && own(PHONE_VIEWS, v)) && v !== 'home') return false;
   // 顧客の画面のタブは、その人に見えるタブだけ（管理者だけのタブに、URLから入れないように）
-  var SUBS = ['devices', 'activities', 'repairs', 'maint', 'licenses', 'credentials', 'memos', 'layout', 'files', 'report', 'year'];
+  var SUBS = ['devices', 'activities', 'repairs', 'maint', 'licenses', 'credentials', 'memos', 'layout', 'network', 'files', 'report', 'year'];   // network：v0.165.0（URL から開き直しても「ネットワーク機器」のまま）
   if (S.D.me.isAdmin) SUBS.push('portal', 'receiver');
   if (v === 'customer' && SUBS.indexOf(l.s) === -1) l.s = 'devices';
   if (typeof navVisible === 'function' && NAV.some(function (n) { return n[0] === v; }) && !navVisible(v)) return false;

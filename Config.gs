@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.164.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.165.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.164.0';
+const APP_VERSION = '0.165.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,20 +16,20 @@ const APP_VERSION = '0.164.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.141.0',
-  'AdminActions.html': '0.164.0',
+  'AdminActions.html': '0.165.0',
   'AdminCore.html': '0.158.0',
   'AdminCss.html': '0.159.0',
-  'AdminMobile.html': '0.163.0',
-  'AdminModals.html': '0.164.0',
+  'AdminMobile.html': '0.165.0',
+  'AdminModals.html': '0.165.0',
   'AdminViews.html': '0.163.0',
-  'Alerts.gs': '0.150.0',
+  'Alerts.gs': '0.165.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.147.0',
-  'Config.gs': '0.164.0',
+  'Config.gs': '0.165.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.164.0',
-  'Receiver.gs': '0.164.0',
+  'Receiver.gs': '0.165.0',
   'Records.gs': '0.154.0',
   'Scan.gs': '0.162.0',
   'Setup.gs': '0.163.0'
@@ -215,7 +215,8 @@ SCHEMA[SHEET_NETDEVICES] = [
   ['ネット機器ID', 'text'], ['顧客ID', 'text'], ['名前', 'text'], ['種類', 'text'], ['種類を固定', 'text'],
   ['IPアドレス', 'text'], ['MACアドレス', 'text'], ['ホスト名', 'text'], ['機種・画面名', 'text'], ['サーバー', 'text'], ['ポート', 'text'],
   ['ネットワーク', 'text'], ['見つけたPC', 'text'], ['初回発見日時', 'datetime'], ['最終発見日時', 'datetime'], ['備考', 'text'],
-  ['登録日時', 'datetime'], ['更新日時', 'datetime'], ['メーカー', 'text']      // メーカー：v0.164.0（MAC・UPnP から。古いシートには受信の時に右端へ足す）
+  ['登録日時', 'datetime'], ['更新日時', 'datetime'], ['メーカー', 'text'],     // メーカー：v0.164.0（MAC・UPnP から。古いシートには受信の時に右端へ足す）
+  ['注意点', 'text']       // v0.165.0：収集ツールの簡易セキュリティチェック（Telnet・http だけの管理画面・SNMP public・IP の重複の疑い など）
 ];
 SCHEMA[SHEET_SALESLOGS] = [
   ['営業ID', 'text'], ['日付', 'date'], ['区分', 'text'], ['商談ID', 'text'], ['顧客ID', 'text'], ['相手先', 'text'],
@@ -595,7 +596,9 @@ const ALERT_CATEGORIES = [
   ['stale', '収集ツール未受信'],
   ['frequent', 'リモート・訪問の多発'],
   ['spotidle', 'スポット保守の対応なし'],
-  ['renewal', '保守契約の更新']           // v0.123.0
+  ['renewal', '保守契約の更新'],          // v0.123.0
+  ['netgone', 'ネットワーク機器が見つからない'],   // v0.165.0：前回のスキャンで NAS・カメラ・ルーターなどが見つからなかった
+  ['netnew', 'ネットワークに新しい機器']          // v0.165.0：スキャンで初めて見つかった機器
 ];
 // 多発の判定で数える対応種別の名前（選択肢シートの値と同じにしておくこと）
 const ACTIVITY_KIND_REMOTE = 'リモート';
@@ -901,7 +904,7 @@ const CACHE_DEPS = {
   // 要対応は、元のシートごとに分けて持つ（設定のしきい値と、顧客の状態・保守契約は、どれにも効く）
   alertsLicense: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_LICENSES, SHEET_DEVICES],
   alertsRental: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_RENTALS, SHEET_LOANS],
-  alertsDevice: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_DEVICES, SHEET_DIAGNOSTICS],
+  alertsDevice: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_DEVICES, SHEET_DIAGNOSTICS],   // ネットワーク機器台帳の要対応もここ（台帳を書いたら機器診断の印を変える。v0.165.0）
   alertsRepair: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_REPAIRS],
   alertsActivity: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_ACTIVITIES],
   alertsBiz: [SHEET_SETTINGS, SHEET_CUSTOMERS, SHEET_PROJECTS, SHEET_SALESLOGS],

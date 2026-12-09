@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.164.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.165.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1970,6 +1970,8 @@ var ACT = {
   openAlert: function (el) {
     var a = S.alerts.filter(function (x) { return x.key === el.dataset.id; })[0];
     if (!a) return;
+    // ネットワーク機器台帳の要対応（v0.165.0）は、顧客の「ネットワーク機器」を開く
+    if (a.targetType === 'netdevice' || a.category === 'netnew') { S.creds = null; S.net = null; go('customer', { customerId: a.customerId, sub: 'network' }); return; }
     if (a.targetType === 'customer') { S.creds = null; go('customer', { customerId: a.targetId, sub: 'activities' }); return; }
     var rec = findRecord(a.targetType, a.targetId);
     if (!rec && RECORD_GROUP[a.targetType] && !S.have[RECORD_GROUP[a.targetType]]) {

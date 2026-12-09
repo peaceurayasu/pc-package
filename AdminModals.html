@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.164.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.165.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -287,11 +287,12 @@ function netBoxHtml() {
   list.forEach(function (d) { if (netState(d, scans) !== 'gone') { var k = d['種類'] || '不明'; counts[k] = (counts[k] || 0) + 1; } });
   var nNew = list.filter(function (d) { return netState(d, scans) === 'new'; }).length;
   var nGone = list.filter(function (d) { return netState(d, scans) === 'gone'; }).length;
+  var nRisk = list.filter(function (d) { return d['注意点'] && netState(d, scans) !== 'gone'; }).length;
   var head = '<div class="pad">' + Object.keys(scans).sort().map(function (k) {
       return '<p style="margin:0 0 4px"><b>' + esc(k || 'ネットワーク不明') + '</b>　最後のスキャン ' + esc(scans[k].last) + (scans[k].pc ? '（' + esc(scans[k].pc) + '）' : '') + '</p>';
     }).join('') +
     '<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">' + Object.keys(counts).sort(function (a, b) { return netKindRank(a) - netKindRank(b) || (a < b ? -1 : 1); }).map(function (k) { return fchip(k, counts[k]); }).join('') +
-    (nNew ? fchip('新しく見つかった', nNew, 'warn') : '') + (nGone ? fchip('前回見つからない', nGone) : '') + '</div>' + how + '</div>';
+    (nNew ? fchip('新しく見つかった', nNew, 'warn') : '') + (nGone ? fchip('前回見つからない', nGone) : '') + (nRisk ? fchip('セキュリティの注意', nRisk, 'warn') : '') + '</div>' + how + '</div>';
   var auto = '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px"><button type="button" class="btn" data-act="netAutoLayout">幹線図を自動で作る</button>' +
     '<span class="minor">台帳の機器から「インターネット → ルーター → スイッチ → 各機器」の図を、新しいレイアウトとして作ります（配線は推定。作った後に動かして直せます）。</span></div>';
   return head.replace(/<\/div>$/, auto + '</div>') + tableHtml('cNet', [
@@ -303,7 +304,8 @@ function netBoxHtml() {
     { label: '名前・機種', cls: 'title strong', html: function (d) {
       var main = d['名前'] || d['機種・画面名'] || d['ホスト名'] || '（名前なし）';
       var sub = [d['メーカー'], d['名前'] ? d['機種・画面名'] : '', d['サーバー'], d['備考']].filter(function (x) { return x; }).join(' / ');
-      return esc(main) + (sub ? '<span class="minor">' + esc(sub) + '</span>' : '');
+      return esc(main) + (sub ? '<span class="minor">' + esc(sub) + '</span>' : '') +
+        (d['注意点'] ? '<span class="minor" style="color:#b3261e">⚠ ' + esc(d['注意点']) + '</span>' : '');
     }, key: function (d) { return d['名前'] || d['機種・画面名'] || ''; } },
     { label: 'IPアドレス', cls: 'nowrap', html: function (d) {
       var ports = ' ' + String(d['ポート'] || '') + ' ';

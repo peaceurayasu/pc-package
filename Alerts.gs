@@ -12,6 +12,8 @@
  *   stale    … 収集ツールから長く届いていない機器
  *   frequent … 保守契約のある顧客で、今月のリモート・訪問が多い
  *   spotidle … スポット保守の顧客で、月の後半になっても今月の対応が無い
+ *   netgone  … ネットワーク機器台帳で、前回のスキャンに NAS・カメラ・ルーターなどが見つからなかった（v0.165.0）
+ *   netnew   … ネットワーク機器台帳で、スキャンで初めて見つかった機器がある（次のスキャンまで）
  *
  * 「対応済み」にしたアラートは、状況（判定値）が変わるか、再表示日数がたつまで出さない。
  * 通知メールは、新しく出たアラートだけを毎朝1通にまとめて送る（同じアラートを毎日は送らない）。
@@ -19,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.150.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.165.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -224,7 +226,47 @@ function alertsDevice_(ctx) {
       if (idle >= staleDays) push('stale', 'device', dev['機器ID'], dev['顧客ID'], 'warn', name, idle + '日届いていない（最後は ' + received + '）', received);
     }
   });
+  netAlerts_(netDeviceRows_(), live, push);
   return out;
+}
+
+// 見つからなくなったら知らせる機器の種類（PC・スマホ・家電は、電源を切るのがふつうなので出さない）
+const NET_WATCH_RE = /NAS|カメラ|サーバー|UTM|ルーター|アクセスポイント|スイッチ|プリンター|複合機/;
+const NET_GONE_DANGER_RE = /NAS|カメラ|サーバー|UTM|ルーター/;
+/**
+ * ネットワーク機器台帳から、要対応を作る（v0.165.0。テストする）。
+ *   netgone … その顧客・ネットワークの一番新しいスキャンで見つからなかった、大事な機器（見つからなくなって60日たったら出さない）
+ *   netnew  … 一番新しいスキャンで初めて見つかった、名前を付けていない機器（顧客ごとに1件。そのネットワークの初めてのスキャンは除く）
+ */
+function netAlerts_(rows, live, push) {
+  const last = {}, firstScan = {};
+  rows.forEach(function (r) {
+    const k = String(r['顧客ID']) + '|' + String(r['ネットワーク'] || '');
+    const t = String(r['最終発見日時'] || ''), f = String(r['初回発見日時'] || '');
+    if (t > (last[k] || '')) last[k] = t;
+    if (f && (!firstScan[k] || f < firstScan[k])) firstScan[k] = f;
+  });
+  const fresh = {};
+  rows.forEach(function (r) {
+    const cid = String(r['顧客ID']);
+    if (!live(cid)) return;
+    const k = cid + '|' + String(r['ネットワーク'] || ''), t = last[k];
+    const seen = String(r['最終発見日時'] || ''), first = String(r['初回発見日時'] || ''), kind = String(r['種類'] || '');
+    const label = [r['名前'] || r['機種・画面名'] || r['ホスト名'] || kind || '機器', r['IPアドレス']].filter(function (x) { return x; }).join(' ');
+    if (seen < t) {
+      if (!NET_WATCH_RE.test(kind) || dayDiff_(seen.slice(0, 10), t.slice(0, 10)) > 60) return;
+      push('netgone', 'netdevice', r['ネット機器ID'], cid, NET_GONE_DANGER_RE.test(kind) ? 'danger' : 'warn', label,
+        '前回のスキャン（' + t.slice(0, 16) + '）で見つかりませんでした（最後に見えたのは ' + seen.slice(0, 16) + '）。電源・ケーブル・故障を確認してください。撤去した機器なら台帳から削除', seen);
+    } else if (first === t && firstScan[k] < t && !r['名前']) {
+      (fresh[cid] = fresh[cid] || []).push(r);
+    }
+  });
+  Object.keys(fresh).forEach(function (cid) {
+    const list = fresh[cid];
+    push('netnew', 'customer', cid, cid, 'warn', 'ネットワークに新しい機器 ' + list.length + '台',
+      list.slice(0, 3).map(function (r) { return (r['種類'] || '不明') + ' ' + r['IPアドレス']; }).join(' / ') + (list.length > 3 ? ' ほか' : '') + '。知らない機器なら確認してください（次のスキャンまで出ます）',
+      list.map(function (r) { return r['ネット機器ID']; }).sort().join(','));
+  });
 }
 
 /** 修理の長期化 */

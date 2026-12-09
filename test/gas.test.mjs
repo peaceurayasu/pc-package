@@ -164,6 +164,54 @@ test('ネットワーク台帳：MAC で同じ機器を見分け、固定した�
   assert.ok(G.LAYOUT_NET_KINDS.includes('cam') && G.LAYOUT_NET_KINDS.includes('pc'));
 });
 
+test('ネットワーク台帳：注意点は送ってきた時だけ書き換え、台帳の名前をツールへ返す', () => {
+  const c = plain(G.cleanNetScan_({ network: { ip: '10.0.0.5', prefix: 24 }, devices: [
+    { ip: '10.0.0.1', mac: '00-A0-DE-00-00-01', kind: 'ルーター（ゲートウェイ）', risks: '[中] SNMP が public' },
+    { ip: '10.0.0.2', mac: '00-A0-DE-00-00-02', kind: 'NAS' }
+  ] }));
+  assert.equal(c.devices[0].risks, '[中] SNMP が public');
+  assert.equal(c.devices[1].risks, null);           // 古いツール（v1.17 まで）は送ってこない
+  const rows = [
+    { _row: 2, 'MACアドレス': '00-A0-DE-00-00-01', 'IPアドレス': '10.0.0.1', 'ネットワーク': '10.0.0.0/24', '種類': 'UTM', '種類を固定': 'はい', '名前': '本社UTM', '注意点': '' },
+    { _row: 3, 'MACアドレス': '00-A0-DE-00-00-02', 'IPアドレス': '10.0.0.2', 'ネットワーク': '10.0.0.0/24', '種類': 'NAS', '種類を固定': '', '名前': '', '注意点': '[高] Telnet' },
+    { _row: 4, 'MACアドレス': '', 'IPアドレス': '10.0.0.9', 'ネットワーク': '10.0.0.0/24', '種類': 'その他', '種類を固定': '', '名前': '受付の機械', '備考': '保守：ABC社' },
+    { _row: 5, 'MACアドレス': '', 'IPアドレス': '192.168.0.9', 'ネットワーク': '192.168.0.0/24', '種類': 'その他', '種類を固定': '', '名前': '別の拠点' }
+  ];
+  const m = plain(G.mergeNetScan_(rows, c, '2026-12-10 10:00', 'PC-01'));
+  assert.equal(m.updates[0].changes['注意点'], '[中] SNMP が public');
+  assert.equal(m.updates[1].changes['注意点'], undefined);        // 送ってこなかったので消さない
+  const names = plain(G.netNamesFor_(rows, '10.0.0.0/24'));
+  assert.deepEqual(names.map((x) => x.name), ['本社UTM', '受付の機械']);   // 名前の無い行・よそのネットワークの MAC 無しの行は返さない
+  assert.equal(names[0].kind, 'UTM');
+  assert.equal(names[0].mac, '00-A0-DE-00-00-01');
+  assert.equal(names[1].note, '保守：ABC社');
+});
+
+test('ネットワーク台帳の要対応：見つからない大事な機器と、新しい機器', () => {
+  const rows = [
+    // 前のスキャンからある機器
+    { 'ネット機器ID': 'N00001', '顧客ID': 'C1', 'ネットワーク': 'n1', '種類': 'NAS', 'IPアドレス': '10.0.0.10', '初回発見日時': '2026-11-01 10:00', '最終発見日時': '2026-12-01 10:00' },
+    { 'ネット機器ID': 'N00002', '顧客ID': 'C1', 'ネットワーク': 'n1', '種類': 'PC（Windows）', 'IPアドレス': '10.0.0.20', '初回発見日時': '2026-11-01 10:00', '最終発見日時': '2026-12-01 10:00' },
+    { 'ネット機器ID': 'N00003', '顧客ID': 'C1', 'ネットワーク': 'n1', '種類': 'ルーター（ゲートウェイ）', 'IPアドレス': '10.0.0.1', '初回発見日時': '2026-11-01 10:00', '最終発見日時': '2026-12-08 10:00' },
+    { 'ネット機器ID': 'N00004', '顧客ID': 'C1', 'ネットワーク': 'n1', '種類': 'その他', 'IPアドレス': '10.0.0.77', '初回発見日時': '2026-12-08 10:00', '最終発見日時': '2026-12-08 10:00' },
+    { 'ネット機器ID': 'N00005', '顧客ID': 'C1', 'ネットワーク': 'n1', '種類': 'プリンター・複合機', 'IPアドレス': '10.0.0.30', '初回発見日時': '2026-01-01 10:00', '最終発見日時': '2026-03-01 10:00' },   // 60日より前に消えた
+    // 初めてのスキャンしかない顧客（全部「新しい」にしない）
+    { 'ネット機器ID': 'N00006', '顧客ID': 'C2', 'ネットワーク': 'n2', '種類': 'NAS', 'IPアドレス': '10.1.0.10', '初回発見日時': '2026-12-08 10:00', '最終発見日時': '2026-12-08 10:00' },
+    // 無効な顧客
+    { 'ネット機器ID': 'N00007', '顧客ID': 'C9', 'ネットワーク': 'n9', '種類': 'NAS', 'IPアドレス': '10.9.0.10', '初回発見日時': '2026-11-01 10:00', '最終発見日時': '2026-11-02 10:00' },
+    { 'ネット機器ID': 'N00008', '顧客ID': 'C9', 'ネットワーク': 'n9', '種類': 'NAS', 'IPアドレス': '10.9.0.11', '初回発見日時': '2026-11-01 10:00', '最終発見日時': '2026-12-02 10:00' }
+  ];
+  const out = [];
+  G.netAlerts_(rows, (id) => id !== 'C9', (category, targetType, targetId, customerId, level, title, detail, sig) => out.push({ category, targetType, targetId, customerId, level, title, sig }));
+  const got = plain(out);
+  assert.deepEqual(got.map((a) => a.category + ':' + a.targetId), ['netgone:N00001', 'netnew:C1']);
+  assert.equal(got[0].level, 'danger');
+  assert.equal(got[0].targetType, 'netdevice');
+  assert.equal(got[0].sig, '2026-12-01 10:00');
+  assert.equal(got[1].sig, 'N00004');
+  assert.ok(G.ALERT_CATEGORIES.some((c) => c[0] === 'netgone'));
+});
+
 test('ファイルの中身の先頭が、拡張子と合っているか', () => {
   const bytes = (...b) => b.map((x) => (x > 127 ? x - 256 : x));
   assert.equal(G.looksLike_(bytes(0x25, 0x50, 0x44, 0x46, 0x2d), 'pdf'), true);
