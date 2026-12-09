@@ -1,11 +1,11 @@
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.161.0';   // このファイルの版（差し替え漏れの確かめ）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Scan.gs'] = '0.162.0';   // このファイルの版（差し替え漏れの確かめ）
 /**
  * スキャンした保守の報告書を、その場で保守の記録に付ける（v0.154.0）
  *
  *   1. スマホの保守画面で「ドライブでスキャン」を押す → この顧客の今日の保守の記録に「スキャン待ち」を作る（10分）
  *   2. Google ドライブのアプリで、共通のフォルダにスキャンを保存する
  *   3. 1分ごとのトリガー（スキャン待ちがある間だけ動く）か、画面に戻った時の確かめで、
- *      フォルダに新しく入ったPDF・画像を見つけ、待っている保守の記録に添付する（ファイルは添付のフォルダへコピー。元はそのまま）
+ *      フォルダに新しく入ったPDF・画像を見つけ、待っている保守の記録に添付する（v0.162.0：ファイルは添付のフォルダへ移す。共通フォルダには残さない）
  *
  *   同じ時間に、別の顧客のスキャン待ちが2つ以上あると、どちらのものか見分けられない。
  *   その時は勝手に付けずに「振り分け待ち」に入れ、保守の画面で選んでもらう。
@@ -91,7 +91,8 @@ function scanMaintRow_(customerId, wantId, staff, summary) {
   }
   if (!cid || !findById_(SHEET_CUSTOMERS, '顧客ID', cid)) throw appError_('notfound', '顧客が見つかりません。画面を更新してから、もう一度押してください。');
   const today = todayYmd_();
-  const have = readTable_(SHEET_MAINT).rows.filter(function (m) { return String(m['顧客ID']) === cid && String(m['実施日']) === today && !m['機器ID']; });
+  // v0.162.0：表を丸ごと読まず、その顧客の行だけを探す（保守の記録が増えても遅くならない）
+  const have = rowsWhere_(SHEET_MAINT, '顧客ID', cid).filter(function (m) { return String(m['実施日']) === today && !m['機器ID']; });
   if (have.length) return have[have.length - 1];
   const ent = ENTITIES.maintenance, now = nowStamp_();
   const rec = {
@@ -103,7 +104,7 @@ function scanMaintRow_(customerId, wantId, staff, summary) {
   return Object.assign({ _created: true }, rec);
 }
 
-/** ドライブのファイルを、保守の記録の添付にする（コピーを添付のフォルダへ） */
+/** ドライブのファイルを、保守の記録の添付にする（添付のフォルダへ移す） */
 function attachScanFile_(file, wait) {
   const row = scanMaintRow_(wait.customerId, wait.targetId, wait.staff, '');
   const t = { label: PHOTO_TARGETS.maintenance[2], id: String(row['実施ID']), customerId: String(row['顧客ID']) };
@@ -114,9 +115,16 @@ function attachScanFile_(file, wait) {
   const cust = findById_(SHEET_CUSTOMERS, '顧客ID', t.customerId);
   const cname = String(cust ? cust['顧客名'] : t.customerId).replace(/[\n\\\/:*?"<>|]/g, '_').slice(0, 40);
   const name = cname + '_保守報告書_' + todayYmd_() + '_' + t.id + '_' + (have + 1) + '.' + ext;
-  const copy = file.makeCopy(name, filesFolder_());
+  // v0.162.0：コピーせずに、添付のフォルダへ移す（速い・共通フォルダに残らない）。
+  //   移せない時（持ち主が別で、権限が足りない など）は、コピーしてから元をごみ箱へ（できなければ残す）
+  let copy = null;
+  try { file.setName(name); file.moveTo(filesFolder_()); copy = file; } catch (e) { copy = null; }
+  if (!copy) {
+    copy = file.makeCopy(name, filesFolder_());
+    try { file.setTrashed(true); } catch (e) { console.warn('スキャンの元のファイルを消せませんでした: ' + e); }
+  }
   const shared = getSettings_()['添付をリンクで共有する'] !== NO;
-  if (shared) copy.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  if (shared) { try { copy.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { console.warn('スキャンの共有を設定できませんでした: ' + e); } }
   const id = nextId_(SHEET_ATTACH, '添付ID', 'F', 5);
   appendRecord_(SHEET_ATTACH, {
     '添付ID': id, '顧客ID': t.customerId, 'ファイル名': name, 'DriveファイルID': copy.getId(), 'サイズ': file.getSize(), '種類': mime,
@@ -126,60 +134,69 @@ function attachScanFile_(file, wait) {
   return { attachId: id, name: name, targetId: t.id, customerId: t.customerId };
 }
 
+/** 共通フォルダから、待ちの時間に入る新しいスキャンを探す（ロックは使わない。ドライブを見るだけ） */
+function scanFindFiles_(waits, done) {
+  const out = { files: [], error: '' };
+  const folderId = driveFolderId_(getSettings_()['報告書スキャンのフォルダ']);
+  let folder = null;
+  try { folder = folderId ? DriveApp.getFolderById(folderId) : null; } catch (e) { folder = null; }
+  if (!folder) { out.error = 'スキャンのフォルダが開けません。設定「報告書スキャンのフォルダ」と、フォルダの共有を確かめてください。'; return out; }
+  const since = Math.min.apply(null, waits.map(function (w) { return w.at; })) - SCAN_EARLY_SECONDS * 1000;
+  // v0.159.0：DriveApp の検索は、作成日（createdDate）では探せない。更新日で探してから、作成日で絞る
+  const q = "modifiedDate > '" + Utilities.formatDate(new Date(since), 'UTC', "yyyy-MM-dd'T'HH:mm:ss") + "' and trashed = false";
+  try {
+    const it = folder.searchFiles(q);
+    let seen = 0;
+    while (it.hasNext() && out.files.length < 30 && seen < 200) {
+      const f = it.next();
+      seen++;
+      if (done.indexOf(f.getId()) !== -1 || SCAN_MIME.indexOf(String(f.getMimeType())) === -1) continue;
+      const created = f.getDateCreated().getTime();
+      if (created < since) continue;
+      out.files.push({ file: f, id: f.getId(), name: f.getName(), created: created });
+    }
+  } catch (e) {
+    console.error('スキャンのフォルダを読めません: ' + (e && e.stack ? e.stack : e));
+    out.error = 'スキャンのフォルダを読めませんでした（' + String(e && e.message ? e.message : e).slice(0, 80) + '）。少し待ってから、もう一度「今すぐ確かめる」を押してください。';
+  }
+  out.files.sort(function (x, y) { return x.created - y.created; });
+  return out;
+}
+
 /**
- * フォルダを見て、新しいスキャンを付ける。ロックの中で呼ぶこと。
+ * フォルダを見て、新しいスキャンを付ける（ロックの外で呼ぶ）。
+ *   v0.162.0：速くした。新しいスキャンが無い時（ほとんどの確かめ）は、ロックもシートも使わず、ドライブを見るだけで返す。
+ *   見つかった時だけロックを取り、待ちを読み直してから付ける。
  * @return {{attached: Object[], waits: Object[], inbox: Object[], error: string}}
  */
 function scanWatchCore_() {
-  const nowMs = Date.now();
-  const st = pruneScanState_(scanJsonGet_(SCAN_WAIT_PROPERTY, []), scanJsonGet_(SCAN_INBOX_PROPERTY, []), nowMs);
-  const res = { attached: [], waits: st.waits, inbox: st.inbox, error: '' };
-  if (st.waits.length) {
-    const folderId = driveFolderId_(getSettings_()['報告書スキャンのフォルダ']);
-    let folder = null;
-    try { folder = folderId ? DriveApp.getFolderById(folderId) : null; } catch (e) { folder = null; }
-    if (!folder) res.error = 'スキャンのフォルダが開けません。設定「報告書スキャンのフォルダ」と、フォルダの共有を確かめてください。';
-    else {
-      const done = scanJsonGet_(SCAN_DONE_PROPERTY, []);
-      const since = Math.min.apply(null, st.waits.map(function (w) { return w.at; })) - SCAN_EARLY_SECONDS * 1000;
-      // v0.159.0：DriveApp の検索は、作成日（createdDate）では探せない（エラーになっていた）。
-      //   更新日で探してから、作成日で絞る（スキャンしたファイルは、作った時に更新日も同じになる）
-      const q = "modifiedDate > '" + Utilities.formatDate(new Date(since), 'UTC', "yyyy-MM-dd'T'HH:mm:ss") + "' and trashed = false";
-      const files = [];
-      try {
-        const it = folder.searchFiles(q);
-        let seen = 0;
-        while (it.hasNext() && files.length < 30 && seen < 200) {
-          const f = it.next();
-          seen++;
-          if (done.indexOf(f.getId()) !== -1 || SCAN_MIME.indexOf(String(f.getMimeType())) === -1) continue;
-          const created = f.getDateCreated().getTime();
-          if (created < since) continue;
-          files.push({ file: f, id: f.getId(), name: f.getName(), created: created });
-        }
-      } catch (e) {
-        console.error('スキャンのフォルダを読めません: ' + (e && e.stack ? e.stack : e));
-        res.error = 'スキャンのフォルダを読めませんでした（' + String(e && e.message ? e.message : e).slice(0, 80) + '）。少し待ってから、もう一度「今すぐ確かめる」を押してください。';
-      }
-      files.sort(function (a, b) { return a.created - b.created; });
-      const m = matchScanFiles_(st.waits, files);
-      m.assign.forEach(function (p) {
-        const f = files[p[0]];
-        done.push(f.id);
-        if (f.file.getSize() > SCAN_FILE_MAX_BYTES) { res.error = '「' + f.name + '」は大きすぎるので付けませんでした（20MBまで）。'; return; }
-        try { res.attached.push(attachScanFile_(f.file, p[1])); } catch (e) { res.error = '「' + f.name + '」を付けられませんでした：' + (e && e.message ? e.message : e); }
-      });
-      m.ambiguous.forEach(function (p) {
-        const f = files[p[0]];
-        done.push(f.id);
-        st.inbox.push({ fileId: f.id, name: f.name, created: f.created, found: nowMs, cands: p[1].map(function (w) { return { targetId: w.targetId, customerId: w.customerId, custName: w.custName, staff: w.staff }; }) });
-      });
-      scanJsonSet_(SCAN_DONE_PROPERTY, done.slice(-SCAN_DONE_MAX));
-    }
-  }
-  scanJsonSet_(SCAN_WAIT_PROPERTY, st.waits);
-  scanJsonSet_(SCAN_INBOX_PROPERTY, st.inbox);
-  return res;
+  const st0 = pruneScanState_(scanJsonGet_(SCAN_WAIT_PROPERTY, []), scanJsonGet_(SCAN_INBOX_PROPERTY, []), Date.now());
+  if (!st0.waits.length) return { attached: [], waits: [], inbox: st0.inbox, error: '' };
+  const found = scanFindFiles_(st0.waits, scanJsonGet_(SCAN_DONE_PROPERTY, []));
+  if (!found.files.length) return { attached: [], waits: st0.waits, inbox: st0.inbox, error: found.error };
+  return withLock_(function () {
+    const nowMs = Date.now();
+    const st = pruneScanState_(scanJsonGet_(SCAN_WAIT_PROPERTY, []), scanJsonGet_(SCAN_INBOX_PROPERTY, []), nowMs);
+    const done = scanJsonGet_(SCAN_DONE_PROPERTY, []);
+    const files = found.files.filter(function (f) { return done.indexOf(f.id) === -1; });     // 待っている間に、別の確かめが付けたもの
+    const res = { attached: [], waits: st.waits, inbox: st.inbox, error: found.error };
+    const m = matchScanFiles_(st.waits, files);
+    m.assign.forEach(function (p) {
+      const f = files[p[0]];
+      done.push(f.id);
+      if (f.file.getSize() > SCAN_FILE_MAX_BYTES) { res.error = '「' + f.name + '」は大きすぎるので付けませんでした（20MBまで）。'; return; }
+      try { res.attached.push(attachScanFile_(f.file, p[1])); } catch (e) { res.error = '「' + f.name + '」を付けられませんでした：' + (e && e.message ? e.message : e); }
+    });
+    m.ambiguous.forEach(function (p) {
+      const f = files[p[0]];
+      done.push(f.id);
+      st.inbox.push({ fileId: f.id, name: f.name, created: f.created, found: nowMs, cands: p[1].map(function (w) { return { targetId: w.targetId, customerId: w.customerId, custName: w.custName, staff: w.staff }; }) });
+    });
+    scanJsonSet_(SCAN_DONE_PROPERTY, done.slice(-SCAN_DONE_MAX));
+    scanJsonSet_(SCAN_WAIT_PROPERTY, st.waits);
+    scanJsonSet_(SCAN_INBOX_PROPERTY, st.inbox);
+    return res;
+  });
 }
 
 function scanStateForClient_(res) {
@@ -236,13 +253,11 @@ function startScanWait(params) {
 function checkScanWait(params) {
   return api_(function () {
     requireSession_((params || {}).token);
-    return withLock_(function () {
-      try { return scanStateForClient_(scanWatchCore_()); } catch (e) {
-        if (e && e.appCode) throw e;
-        console.error('スキャンの確かめでエラー: ' + (e && e.stack ? e.stack : e));
-        throw appError_('server', 'スキャンを確かめられませんでした（' + String(e && e.message ? e.message : e).slice(0, 80) + '）');
-      }
-    });
+    try { return scanStateForClient_(scanWatchCore_()); } catch (e) {
+      if (e && e.appCode) throw e;
+      console.error('スキャンの確かめでエラー: ' + (e && e.stack ? e.stack : e));
+      throw appError_('server', 'スキャンを確かめられませんでした（' + String(e && e.message ? e.message : e).slice(0, 80) + '）');
+    }
   });
 }
 
@@ -302,7 +317,7 @@ function runScanWatch(e) {
       deleteScanTrigger_();
       return;
     }
-    withLock_(function () { scanWatchCore_(); });
+    scanWatchCore_();
   } catch (err) {
     console.error('スキャンの見張りでエラー: ' + (err && err.stack ? err.stack : err));
   }

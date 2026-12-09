@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.161.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.162.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -309,9 +309,10 @@ function checkScan(quiet) {
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible' && S.scan && S.scan.waits.length) checkScan(true);
 });
+// v0.162.0：確かめは軽くなった（新しいスキャンが無ければ、ドライブを見るだけ）ので、待っている間は15秒ごとに
 setInterval(function () {
   if (document.visibilityState === 'visible' && S.view === 'mmaint' && S.scan && S.scan.waits.length) checkScan(true);
-}, 45 * 1000);
+}, 15 * 1000);
 function mmCustListHtml() {
   var text = String(S.mm.q || '').trim();
   var recent = recentCustIds();
