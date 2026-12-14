@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.172.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1865,6 +1865,7 @@ var ACT = {
   },
   tileOpenReps: function (el) { if (el && el.closest && el.closest('.overlay')) closeModal(el); S.q['rep.status'] = 'open'; S.q['rep.cust'] = ''; S.q['rep.text'] = ''; go('repairs'); },
   clearFind: function () { S.q['home.find'] = ''; var i = $('q_home_find'); if (i) i.value = ''; refreshList(); },
+  actLongFilter: function () { S.q['act.status'] = q('act.status') === 'long' ? '' : 'long'; if (q('act.status') === 'long') perState('act').mode = 'all'; render(); },      // v0.173.0
   actOpenTile: function () { S.q['act.status'] = q('act.status') === 'open' ? '' : 'open'; render(); },
   qChip: function (el) { S.q[el.dataset.q] = el.dataset.v; refreshList(); },
   healthFilter: function (el) { S.q[el.dataset.q] = el.dataset.v; render(); },      // v0.147.0：健康スコアの段階で絞る
@@ -2602,13 +2603,16 @@ function compactHints(root) {
     label.insertAdjacentHTML('beforeend', '<button type="button" class="hint-i" data-act="hintToggle" aria-label="説明を見る" aria-expanded="false">?</button>');
   });
 }
-/** 画面を移った時だけ、中身をふわっと出す（読み直しで描き直した時は動かさない） */
+/** 画面を移った時だけ、中身をふわっと出す（読み直しで描き直した時は動かさない）
+ *   v0.173.0：ブラウザの動きの機能（Element.animate）で動かす。前は印を付け直すために画面の組み直しを待たせていて、重かった */
+var VIEW_IN_FRAMES = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
 function animateView() {
   var m = $('main');
   if (!m || !MOTION_OK) return;
-  m.classList.remove('view-in');
-  void m.offsetWidth;
-  m.classList.add('view-in');
+  var kids = m.children, n = Math.min(kids.length, 8);
+  for (var i = 0; i < n; i++) {
+    if (kids[i].animate) kids[i].animate(VIEW_IN_FRAMES, { duration: 320, delay: Math.min(i, 5) * 30, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+  }
 }
 (function () {
   var origGo = go;
@@ -2626,15 +2630,30 @@ function animateView() {
   };
 })();
 // ---- 入力欄の高さを、中身に合わせて伸ばす（スクロールしなくても全部見える）
-function autoGrow(ta) {
-  if (!ta || ta.tagName !== 'TEXTAREA' || ta.dataset.nogrow) return;
-  var max = Math.max(160, Math.round(window.innerHeight * 0.5));
-  ta.style.height = 'auto';
-  ta.style.height = Math.min(max, ta.scrollHeight + 2) + 'px';
-  ta.style.overflowY = ta.scrollHeight + 2 > max ? 'auto' : 'hidden';
+//   v0.173.0：軽くした。窓を開いた時は、文字の入っている欄だけを、まとめて1回で測る（欄ごとに測ると、そのたびに画面の組み直しが起きて重かった）。
+//   打っている時は、1コマに1回だけ
+function autoGrowMax() { return Math.max(160, Math.round(window.innerHeight * 0.5)); }
+function autoGrowList(list) {
+  list = list.filter(function (ta) { return ta && ta.tagName === 'TEXTAREA' && !ta.dataset.nogrow && ta.value; });
+  if (!list.length) return;
+  var max = autoGrowMax();
+  list.forEach(function (ta) { ta.style.height = 'auto'; });                       // 書く（まとめて）
+  var hs = list.map(function (ta) { return ta.scrollHeight + 2; });                // 読む（ここで1回だけ組み直す）
+  list.forEach(function (ta, i) {                                                  // 書く（まとめて）
+    if (hs[i] <= 2) { ta.style.height = ''; return; }                             // 見えていない欄は、元のまま
+    ta.style.height = Math.min(max, hs[i]) + 'px';
+    ta.style.overflowY = hs[i] > max ? 'auto' : 'hidden';
+  });
 }
-function autoGrowAll(root) { (root || document).querySelectorAll('.dialog textarea').forEach(autoGrow); }
-document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA' && e.target.closest('.dialog')) autoGrow(e.target); });
+function autoGrow(ta) { autoGrowList([ta]); }
+function autoGrowAll(root) { autoGrowList(Array.prototype.slice.call((root || document).querySelectorAll('.dialog textarea'))); }
+var growQ = [], growRaf = 0;
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (!t || t.tagName !== 'TEXTAREA' || !t.closest('.dialog')) return;
+  if (growQ.indexOf(t) === -1) growQ.push(t);
+  if (!growRaf) growRaf = requestAnimationFrame(function () { growRaf = 0; var q2 = growQ; growQ = []; autoGrowList(q2); });
+});
 // ---- Enter で次の欄へ（保存は Ctrl+Enter／⌘+Enter、または「保存」ボタン）。変換中の Enter は使わない
 var NEXT_SKIP = /^(checkbox|radio|file|submit|button|hidden|range|color|search)$/;
 document.addEventListener('keydown', function (e) {

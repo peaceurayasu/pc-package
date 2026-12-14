@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -60,6 +60,7 @@ var P_ROWS = {
     return S.D.activities.filter(function (a) {
       if (a._pending) return true;
       if (st.f === 'open' && !isOpenActivity(a)) return false;
+      if (st.f === 'long' && !actIsLong(a)) return false;      // v0.173.0
       if (from && a['受付日'] < from) return false;
       return !t || textMatch(t, [a['タイトル'], a['現場名'], a['内容'], custWords(a['顧客ID']), a['先方担当者'], a['受付スタッフ'], a['対応種別'], devLabel(a['機器ID'])]);
     }).sort(function (a, b) { return cmp(b['受付日'] + b['対応ID'], a['受付日'] + a['対応ID']); });
@@ -172,7 +173,7 @@ var PHONE_VIEWS = {
       (byCust ? pBody('cust', '顧客名・ふりがな・電話で探す', null) : pBody('dev', '利用者・機種・シリアル・顧客名で探す', null));
   },
   activities: function () {
-    return pHead('対応', 'activity', '対応を記録') + pBody('act', '内容・顧客名・担当で探す', [['open', '未完了'], ['month', '直近30日'], ['all', '全て']]) +
+    return pHead('対応', 'activity', '対応を記録') + pBody('act', '内容・顧客名・担当で探す', [['open', '未完了'], ['long', '止まっている'], ['month', '直近30日'], ['all', '全て']]) +
       '<p class="note">' + (S.D.activityTotal > S.D.activities.length ? 'スマホでは、完了していない対応と、直近90日の対応だけを読んでいます（軽くするため）。それより前は、顧客の画面か、パソコンの「対応」で見られます。' : '') + '</p>';
   },
   repairs: function () {
@@ -624,8 +625,15 @@ function parseLoc(h) {
   return Object.prototype.hasOwnProperty.call(LOC_VIEWS, out.v) ? out : null;
 }
 var locTimer = null, lastLocHash = '';
-/** 場所が変わったら、URLの # をすぐ書き換える（同じなら何もしない） */
+/** 場所が変わったら、URLの # を書き換える（同じなら何もしない）。
+ *  v0.173.0：画面を描いた直後に、スクロールの位置を読むと、組み直しを待たされて重かった。描き終わって画面に出たあとに書く */
+var locRaf = 0;
 function saveLocSoon() {
+  if (locRaf) return;
+  if (!window.requestAnimationFrame) { saveLocNow(); return; }
+  locRaf = requestAnimationFrame(function () { setTimeout(function () { locRaf = 0; saveLocNow(); }, 0); });
+}
+function saveLocNow() {
   if (!S.ticket || !S.D) return;
   var h = ticketHash();
   if (h === lastLocHash) return;
@@ -994,7 +1002,7 @@ VIEWS.customer = function () {
     body = '<h2><span class="grow">機器</span>' + addBtn('device', '機器を追加') + '</h2>' + healthSummaryHtml(devs.filter(function (d) { return d['状況'] !== '廃棄'; }), 'cdev.health') +
       tableHtml('cDevs', [COL.devUser, COL.devModel, COL.devKind, COL.devHealth, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], devs.filter(function (d) { return healthMatch(d, cHealth); }).sort(byDevStamp), { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: cHealth ? 'この段階の機器はありません。' : '機器はまだ登録されていません。' });
   } else if (S.sub === 'activities') {
-    body = '<h2><span class="grow">対応</span>' + addBtn('activity', '対応を記録') + '</h2>' +
+    body = '<h2><span class="grow">対応</span>' + addBtn('activity', '対応を記録') + '</h2>' + custWorkLineHtml(acts) +
       tableHtml('cActs', [COL.actDate, COL.actKind, COL.actBody, COL.actStatus, COL.actStaff], acts, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; }, empty: '対応履歴はまだありません。' });
   } else if (S.sub === 'repairs') {
     body = '<h2><span class="grow">修理</span>' + addBtn('repair', '修理を受け付け') + '</h2>' +
@@ -1542,12 +1550,23 @@ function loadActivityRange() {
     if (S.view === 'activities' && !$('modals').children.length) render();
   }).catch(function (e) { delete S.actRange[key]; failToast(e); });
 }
+/** v0.173.0：長く止まっている対応（完了していない・受付から設定の日数以上）。日数が0なら数えない */
+function actAge(a) { return a['受付日'] ? Math.round((ymdUtc(S.D.today) - ymdUtc(a['受付日'])) / 86400000) : null; }
+function actIsLong(a) { var n = actAge(a), d = S.D.activityHoldDays === undefined ? 7 : S.D.activityHoldDays; return isOpenActivity(a) && d > 0 && n !== null && n >= d; }
+function actLongBannerHtml() {
+  var long = S.D.activities.filter(actIsLong);
+  if (!long.length) return '';
+  var me = S.D.me && S.D.me.name, mine = me ? long.filter(function (a) { return a['受付スタッフ'] === me; }).length : 0;
+  var on = q('act.status') === 'long', d = S.D.activityHoldDays === undefined ? 7 : S.D.activityHoldDays;
+  return '<div class="warnbar longbar" id="actLongBar"><span>⏳ <b>止まっている対応 ' + long.length + '件</b>' + (mine ? '（自分の担当 ' + mine + '件）' : '') + '<span class="minor">　受付から' + d + '日以上、完了していません</span></span>' +
+    '<button type="button" class="btn small" data-act="actLongFilter" aria-pressed="' + on + '">' + (on ? '全て表示' : '見る') + '</button></div>';
+}
 function actFiltered() {
   var r = perRange('act'), rows = actRows(r);
   if (!rows) return null;
   var status = q('act.status'), kind = q('act.kind'), inc = q('act.inc'), cust = q('act.cust'), staff = q('act.staff'), text = q('act.text');
   var base = rows.filter(function (a) {
-    if (status === 'open' ? !isOpenActivity(a) : (status && a['ステータス'] !== status)) return false;
+    if (status === 'long' ? !actIsLong(a) : status === 'open' ? !isOpenActivity(a) : (status && a['ステータス'] !== status)) return false;
     if (cust && a['顧客ID'] !== cust) return false;
     if (staff && a['受付スタッフ'] !== staff) return false;
     return textMatch(text, [a['タイトル'], a['現場名'], a['内容'], custWords(a['顧客ID']), devWords(a['機器ID']), a['先方担当者'], a['受付スタッフ'], a['対応種別'], a['インシデント種別'], a['対応ID']]);
@@ -1575,6 +1594,38 @@ function statsFoldHtml(summary, inner) {
   return '<section class="panel statfold' + (o ? ' open' : '') + '"><h2 data-act="toggleStats" role="button" tabindex="0" aria-expanded="' + o + '">' +
     '<span class="ico">📊</span><span class="grow">集計 <span class="sub">' + summary + '</span></span><span class="sfbtn">' + (o ? '集計をたたむ ▲' : '集計を見る ▼') + '</span></h2>' +
     (o ? '<div class="sfbody">' + inner + '</div>' : '') + '</section>';
+}
+/**
+ * 作業時間の集計（v0.173.0）。開始日時〜完了日時が入っている対応だけを足す（1日＝24時間を超えるものは入れない）。
+ * 顧客ごと・担当ごとの合計と、時間が入っていない件数
+ */
+function hoursText(m) { return m >= 60 ? (Math.round(m / 6) / 10) + '時間' : m + '分'; }
+function workTimeHtml(list, opt) {
+  var byCust = {}, byStaff = {}, total = 0, n = 0, none = 0;
+  list.forEach(function (a) {
+    var m = actMinutes(a);
+    if (m === null) { none++; return; }
+    total += m; n++;
+    byCust[a['顧客ID']] = (byCust[a['顧客ID']] || 0) + m;
+    var st = a['受付スタッフ'] || '（未設定）'; byStaff[st] = (byStaff[st] || 0) + m;
+  });
+  var bars = function (map, label, limit) {
+    var keys = Object.keys(map).sort(function (a, b) { return map[b] - map[a]; }), max = keys.length ? map[keys[0]] : 0;
+    var shown = limit ? keys.slice(0, limit) : keys;
+    return '<div class="frow"><span class="flabel">' + label + '</span><div class="bars" style="flex:1">' + shown.map(function (k) {
+      return '<div class="bar"><span>' + esc(label === '顧客' ? custName(k) : k) + '</span><i style="width:' + Math.round(map[k] / max * 100) + '%"></i><em>' + hoursText(map[k]) + '</em></div>';
+    }).join('') + (keys.length > shown.length ? '<p class="note">ほか ' + (keys.length - shown.length) + '社</p>' : '') + '</div></div>';
+  };
+  return '<section class="panel" id="workTime"><h2><span class="ico">⏱</span><span class="grow">作業時間</span><span class="sub">合計 ' + (n ? hoursText(total) : '—') + '・' + n + '件</span></h2><div class="pad filters">' +
+    (n ? bars(byCust, '顧客', opt && opt.print ? 0 : 10) + bars(byStaff, '担当', 0) : '<p class="note">開始日時と完了日時の両方が入っている対応がありません。</p>') +
+    (none ? '<p class="note">時間が入っていない対応 ' + none + '件は数えていません（開始日時と完了日時を入れると数えます）。</p>' : '') + '</div></section>';
+}
+/** 顧客の対応タブの上：今月・先月の作業時間（v0.173.0） */
+function custWorkLineHtml(acts) {
+  var cur = String(S.D.today).slice(0, 7), d = new Date(Number(cur.slice(0, 4)), Number(cur.slice(5, 7)) - 2, 1);
+  var prev = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+  var sum = function (mon) { var t = 0, n = 0; (acts || []).forEach(function (a) { if (String(a['受付日']).slice(0, 7) !== mon) return; var m = actMinutes(a); if (m !== null) { t += m; n++; } }); return n ? hoursText(t) + '（' + n + '件）' : '—'; };
+  return '<p class="note worktime">⏱ 作業時間　今月 <b>' + sum(cur) + '</b>　先月 <b>' + sum(prev) + '</b></p>';
 }
 function actReportHtml(f, opt) {
   opt = opt || {};
@@ -1624,10 +1675,11 @@ function actReportHtml(f, opt) {
     tableHtml(opt.print ? 'actPrint' : 'activities', actCols(), list,
       { act: opt.print ? '' : 'editRecord:activity', id: function (a) { return a['対応ID']; }, rowCls: function (a) { return a['会議で共有'] === 'はい' ? 'shared' : ''; }, empty: f.all.length ? '条件に合う対応がありません。' : 'この期間の対応はありません。' }) + '</section>';
   ROW_LIMIT = saveLimit;
-  if (opt.print) return tiles + '<div class="cols">' + chart + breakdown + '</div>' + table;
+  var work = workTimeHtml(list, opt);      // v0.173.0：作業時間の集計
+  if (opt.print) return tiles + '<div class="cols">' + chart + breakdown + '</div>' + work + table;
   var openN = list.filter(isOpenActivity).length;
   return statsFoldHtml(esc(list.length + '件・未完了 ' + openN + '件・訪問 ' + visitPct + '%' + (minN ? '・平均 ' + Math.round(minSum / minN) + '分' : '')),
-    tiles + '<div class="cols">' + chart + breakdown + '</div>') + table;
+    tiles + '<div class="cols">' + chart + breakdown + '</div>' + work) + table;
 }
 VIEWS.activities = function () {
   if (isPhone()) return PHONE_VIEWS.activities();
@@ -1653,13 +1705,14 @@ VIEWS.activities = function () {
       '<button type="button" class="btn primary" data-act="newRecord" data-key="activity">＋ 対応を記録</button></div>' +
     (pinned.length ? '<section class="panel pinbox" id="pinPanel"><h2><span class="ico">📌</span><span class="grow">ピン留めした対応</span><span class="sub">' + pinned.length + '件</span></h2>' +
         tableHtml('dashPins', [COL.actDate, COL.actCustomer, COL.actBody], pinned, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; } }) + '</section>' : '') +
+    actLongBannerHtml() +
     periodBarHtml('act') +
     '<div class="toolbar">' +
       '<input type="search" id="q_act_text" data-q="act.text" placeholder="内容・顧客名・利用者・担当で探す" value="' + esc(q('act.text')) + '" aria-label="対応履歴を探す">' +
       '<select id="q_act_cust" data-q="act.cust" aria-label="顧客">' + optionsHtml(custOpts, q('act.cust'), '顧客：全て') + '</select>' +
       '<select id="q_act_staff" data-q="act.staff" aria-label="担当">' + optionsHtml(Object.keys(staffs).sort(), q('act.staff'), '担当：全て') + '</select>' +
       groupButtonHtml('act.group') +
-      '<select id="q_act_status" data-q="act.status" aria-label="ステータス">' + optionsHtml([['open', '完了していないもの'], ['完了', '完了'], ['対応中', '対応中']], q('act.status'), 'ステータス：全て') + '</select>' +
+      '<select id="q_act_status" data-q="act.status" aria-label="ステータス">' + optionsHtml([['open', '完了していないもの'], ['long', '長く止まっているもの'], ['完了', '完了'], ['対応中', '対応中']], q('act.status'), 'ステータス：全て') + '</select>' +
     '</div>' +
     (r.mode === 'all' && after ? '<p class="note" id="actCapNote">件数が多いので、' + esc(after) + ' より後の対応（と完了していないもの）から探しています。それより前は、週・月・期間を選ぶと見られます。</p>' : '') +
     '<div id="list" class="stack">' + LISTS.activities() + '</div>' +

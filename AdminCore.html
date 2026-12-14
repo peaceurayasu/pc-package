@@ -2,7 +2,7 @@
 'use strict';
 // v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
 var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
-var FILE_VERSION_ADMINCORE = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -347,8 +347,23 @@ function showWelcome() {
   var ll = S.D.me.lastLogin ? String(S.D.me.lastLogin).replace(/-/g, '/').slice(0, 16) : '';
   $('lastLogin').textContent = ll ? '前回ログイン：' + ll : '';
   // 「ようこそ」の帯だけは上に流して、メニューの行だけを画面の上に残す
-  var top = document.querySelector('header.top'), wh = $('welcome').offsetHeight;
-  if (top && wh) top.style.top = (-wh) + 'px';
+  //   v0.173.0：描くたびに高さを測ると、そのたびに画面全体の組み直しが起きて重かった。帯の高さが変わった時だけ直す
+  welcomeWatch();
+}
+var welcomeObs = null;
+function welcomeFix() {
+  var top = document.querySelector('header.top'), w = $('welcome');
+  if (!top || !w) return;
+  var wh = w.offsetHeight, v = wh ? (-wh) + 'px' : '';
+  if (top.style.top !== v) top.style.top = v;
+}
+function welcomeWatch() {
+  if (welcomeObs !== null) return;
+  var w = $('welcome');
+  if (!w) return;
+  if (window.ResizeObserver) { welcomeObs = new ResizeObserver(function () { welcomeFix(); }); welcomeObs.observe(w); }
+  else { welcomeObs = false; window.addEventListener('resize', welcomeFix); }
+  welcomeFix();
 }
 /** 印刷の見出しに付けるロゴ */
 function printLogoHtml() { var logo = currentLogo(); return logo ? '<img class="plogo" src="' + esc(logo) + '" alt="">' : ''; }
@@ -651,7 +666,13 @@ function packRecordsClient(v) {
   return v;
 }
 var snapTimer = null;
-function snapSaveSoon() { clearTimeout(snapTimer); snapTimer = setTimeout(snapSave, 2500); }
+// v0.173.0：端末に残すのは、手が空いている時に（数百KBを文字にして書くので、操作の途中だと一瞬止まって見えた）
+function snapSaveSoon() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(function () {
+    if (window.requestIdleCallback) requestIdleCallback(function () { snapSave(); }, { timeout: 5000 }); else snapSave();
+  }, 2500);
+}
 function snapSave() {
   snapTimer = null;
   var D = S.D;

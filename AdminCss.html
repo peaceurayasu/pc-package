@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.172.0"; }
+:root { --file-version: "@file-version 0.173.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1499,25 +1499,27 @@ fieldset.setgrp > * { margin-left: 0; margin-right: 0; }
 @keyframes ui-sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes ui-slide { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @keyframes ui-toast { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* v0.173.0：動きは「始まる前」だけ形を持つ（backwards）。終わったあとも形を持たせると（both）、
+   画面のかたまりごとに重なりの層ができ、中のメニュー（顧客のタブの「その他」など）が、下のかたまりの裏に隠れていた */
 @media (prefers-reduced-motion: no-preference) {
-  #main.view-in > * { animation: ui-fade-up .32s var(--ease) both; }
+  #main.view-in > * { animation: ui-fade-up .32s var(--ease) backwards; }
   #main.view-in > *:nth-child(2) { animation-delay: .03s; }
   #main.view-in > *:nth-child(3) { animation-delay: .06s; }
   #main.view-in > *:nth-child(4) { animation-delay: .09s; }
   #main.view-in > *:nth-child(5) { animation-delay: .12s; }
   #main.view-in > *:nth-child(n+6) { animation-delay: .15s; }
-  #modals > .overlay { animation: ui-fade .18s ease both; }
-  #modals > .overlay > .dialog { animation: ui-pop .24s var(--ease) both; }
-  #modalsOut > .overlay { animation: ui-fade .16s ease reverse both; pointer-events: none; }
-  #toast:not([hidden]) { animation: ui-toast .25s var(--ease) both; }
-  details[open] > :not(summary) { animation: ui-fade .22s ease both; }
-  .panel.fold.open > :not(h2) { animation: ui-fade .22s ease both; }
+  #modals > .overlay { animation: ui-fade .18s ease backwards; }
+  #modals > .overlay > .dialog { animation: ui-pop .24s var(--ease) backwards; }
+  #modalsOut > .overlay { animation: ui-fade .16s ease reverse backwards; pointer-events: none; }
+  #toast:not([hidden]) { animation: ui-toast .25s var(--ease) backwards; }
+  details[open] > :not(summary) { animation: ui-fade .22s ease backwards; }
+  .panel.fold.open > :not(h2) { animation: ui-fade .22s ease backwards; }
   .tile, .ccard { transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s ease; }
-  #previewChip:not([hidden]) { animation: ui-fade-up .3s var(--ease) both; }
+  #previewChip:not([hidden]) { animation: ui-fade-up .3s var(--ease) backwards; }
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
-  #modals > .overlay > .dialog { animation: ui-slide .28s var(--ease) both; }
-  #modals > .overlay.sheet > .dialog { animation: ui-sheet .3s var(--ease) both; }
+  #modals > .overlay > .dialog { animation: ui-slide .28s var(--ease) backwards; }
+  #modals > .overlay.sheet > .dialog { animation: ui-sheet .3s var(--ease) backwards; }
 }
 @media print { #main.view-in > * { animation: none !important; } }
 
@@ -1604,4 +1606,9 @@ dl.keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; 
 dl.keys dt { margin: 0; text-align: right; }
 dl.keys dd { margin: 0; }
 .cmdk-item .kbd { margin-left: auto; }
+
+/* v0.173.0：止まっている対応の帯・作業時間 */
+.longbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.longbar > span { flex: 1; min-width: 200px; }
+.worktime { margin: 0 0 8px; }
 </style>

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -349,8 +349,9 @@ function render() {
   decorateHeads();
   showWelcome();
   // タブが多くて横に流れるので、開いているタブが見える位置まで寄せる
+  //   v0.173.0：描いた直後に位置を読むと、組み直しを待たされて重い。次のコマで寄せる
   var activeTab = document.querySelector('.tabs [aria-selected="true"]');
-  if (activeTab) activeTab.parentNode.scrollLeft = Math.max(0, activeTab.offsetLeft - 48);
+  if (activeTab) requestAnimationFrame(function () { if (activeTab.isConnected) activeTab.parentNode.scrollLeft = Math.max(0, activeTab.offsetLeft - 48); });
   if (S.ready && S.alertsStale && !S.alertsLoading && (S.view === 'customers' || S.view === 'customer')) loadAlerts();
   if (S.view === 'customer' && S.sub === 'credentials') loadCredentials();
   if (S.ready && S.view === 'meeting') loadMtgCal();
@@ -567,7 +568,7 @@ var COL = {
   actCustomer: { label: '顧客', html: function (a) { return esc(custName(a['顧客ID'])); }, key: function (a) { return custName(a['顧客ID']); }, cls: 'cname' },
   actKind: { label: '種別', html: function (a) { return esc(a['対応種別']) + (a['インシデント種別'] ? '<span class="minor">' + esc(a['インシデント種別']) + '</span>' : ''); }, key: function (a) { return a['対応種別']; }, cls: 'nowrap' },
   actBody: { label: '内容', html: function (a) { return actHeadHtml(a) + '<span>' + linkify(a['内容']) + '</span>' + photoMark('activity', a['対応ID']) + (a['機器ID'] ? '<span class="minor">' + esc(devLabel(a['機器ID'])) + '</span>' : ''); }, cls: 'clamp' },
-  actStatus: { label: 'ステータス', html: function (a) { return statusPill(a['ステータス']) + quickDoneHtml('activity', a) + staleHtml('activity', a); }, key: function (a) { return a['ステータス']; }, cls: 'nowrap' },
+  actStatus: { label: 'ステータス', html: function (a) { return statusPill(a['ステータス']) + quickDoneHtml('activity', a) + staleHtml('activity', a) + (actIsLong(a) ? ' ' + pill(actAge(a) + '日経過', 'danger') : ''); }, key: function (a) { return a['ステータス']; }, cls: 'nowrap' },
   actStaff: { label: 'スタッフ', html: function (a) { return esc(a['受付スタッフ']); }, key: function (a) { return a['受付スタッフ']; }, cls: 'nowrap', ml: '受付' },
 
   repDate: { label: '受付日', html: function (r) { return esc(r['受付日']); }, key: function (r) { return r['受付日'] + r['修理ID']; }, cls: 'nowrap' },

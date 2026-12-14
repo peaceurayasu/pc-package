@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.173.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -292,7 +292,9 @@ function alertsActivity_(ctx) {
     activities.forEach(function (a) {
       if (a['ステータス'] === ACTIVITY_DONE || !a['受付日'] || !live(a['顧客ID'])) return;
       const age = dayDiff_(a['受付日'], today);
-      if (age >= activityDays) push('activity', 'activity', a['対応ID'], a['顧客ID'], 'warn', oneLine_(a['内容'], 40), a['ステータス'] + 'のまま' + age + '日（受付 ' + a['受付日'] + '）', a['ステータス']);
+      // v0.173.0：件名（無ければ内容の頭）・担当も出す。設定の日数の2倍止まっていたら赤
+      if (age >= activityDays) push('activity', 'activity', a['対応ID'], a['顧客ID'], age >= activityDays * 2 ? 'danger' : 'warn', oneLine_(a['タイトル'] || a['内容'], 40),
+        a['ステータス'] + 'のまま' + age + '日（受付 ' + a['受付日'] + (a['受付スタッフ'] ? '・担当 ' + a['受付スタッフ'] : '') + '）', a['ステータス']);
     });
   }
 
