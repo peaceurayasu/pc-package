@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="ja">
-<meta name="file-version" content="@file-version 0.170.0">
+<meta name="file-version" content="@file-version 0.171.0">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#1F4D3D">
 <base target="_top">
 <?!= include_('AdminCss') ?>
 </head>
@@ -61,6 +62,7 @@
       </div>
       <!-- v0.131.0：上の帯は1段。更新と、名前のメニュー（前回ログイン・読み込み時間・自分の設定・パスワード変更・ログアウト）だけ -->
       <div class="topact">
+        <button class="btn small" type="button" id="searchAll" data-act="openSearch" title="どこからでも探す（Ctrl+K）" aria-label="探す">🔍<span class="lbl"> 探す</span><kbd class="kbd">Ctrl K</kbd></button>
         <button class="btn small" type="button" id="refreshAll" data-act="refreshAll" title="今見ている画面のぶんだけを、読み直します。全部を読み直す時は、名前のメニューの「全て読み直す」を使います" aria-label="更新">⟳<span class="lbl"> 更新</span></button>
         <details class="acct" id="acct"><summary class="btn small acct-btn" title="自分の設定・ログアウト"><span class="avatar" id="acctAvatar" aria-hidden="true"></span><span class="w-msg" id="welcomeMsg"></span><span class="caret"> ▾</span></summary>
           <div class="acct-menu">

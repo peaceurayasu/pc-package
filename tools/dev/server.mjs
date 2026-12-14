@@ -9,7 +9,7 @@ import { makeDemoGas } from './fake-gas.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'cloudflare', 'dist');
 const port = Number(process.env.PORT || 8787);
 const G = makeDemoGas();
-const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.png': 'image/png' };
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

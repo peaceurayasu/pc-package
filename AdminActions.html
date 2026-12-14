@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.171.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -765,7 +765,7 @@ var ACT = {
           if (!n) return;
           S.cal = null; S.release = undefined; S.audit = null; S.report = null;
           autoRenderSoon();
-          if (!silent) toast('他の人の新しい記録 ' + n + '件を入れました');
+          if (!silent) toast('最新の記録 ' + n + '件を反映しました');
           return;
         }
         // 画面ごとにあとから読むもの（カレンダー・変更履歴・設定など）は、読み直す
@@ -973,8 +973,10 @@ var ACT = {
     var go2 = function (view, title) { return '<button type="button" class="btn" data-act="menuGo" data-view="' + view + '">' + title + '</button>'; };
     openModal('<header><h2>メニュー <span class="sub">' + esc(S.D.me.name) + '（' + esc(S.D.me.role) + '）</span></h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
       // v0.136.0：下のメニューにある画面と、名前のメニュー（自分の設定・パスワード変更・ログアウト）にあるものは、ここに出さない（同じボタンを2か所に置かない）
-      '<div class="body"><div class="sheet-list">' + menuScreens().map(function (n) { return go2(n[0], n[1]); }).join('') +
+      '<div class="body"><div class="sheet-list"><button type="button" class="btn" data-act="openSearch">🔍 どこからでも探す</button>' + menuScreens().map(function (n) { return go2(n[0], n[1]); }).join('') +
+      '<button type="button" class="btn" data-act="themeCycle"></button>' + (window.CF_BUILD_VERSION && !standaloneNow() ? '<button type="button" class="btn" data-act="installApp">📲 アプリとして入れる</button>' : '') +
       '</div><p class="note" style="margin:12px 0 0">自分の設定・パスワード変更・ログアウトは、右上の名前のボタンから。</p></div>', true, true);
+    applyTheme();
   },
   cinfoToggle: function () { S.cinfoOpen = !S.cinfoOpen; render(); },
   introToggle: function () { S.introOpen = S.introOpen === S.view ? '' : S.view; render(); },
@@ -2677,6 +2679,219 @@ function settingsSpy() {
     setSpyObs.observe(el);
   });
 }
+
+// ===========================================================================
+// v0.171.0：どこからでも検索（Ctrl+K）・前回と同じ・ダークモード・電波が無い時の預かり・アプリとして入れる
+// ===========================================================================
+// ---- どこからでも検索：顧客・機器・対応・修理・ライセンスを1つの窓で探して、そのまま開く
+var CMDK_MAX = 6;
+function cmdkItems(text) {
+  var out = [], D = S.D;
+  if (!D || !String(text || '').trim()) return out;
+  var add = function (kind, list, words, label, sub, act, idf) {
+    var hit = (list || []).filter(function (r) { return !r._pending && textMatch(text, words(r)); });
+    hit.slice(0, CMDK_MAX).forEach(function (r) { out.push({ kind: kind, label: label(r), sub: sub(r), act: act, id: r[idf], more: 0 }); });
+    if (hit.length > CMDK_MAX && out.length) out[out.length - 1].more = hit.length - CMDK_MAX;
+  };
+  var join = function (a) { return a.filter(function (x) { return x; }).join('・'); };
+  add('顧客', D.customers, function (c) { return [c['顧客名'], c['ふりがな'], c['住所'], c['電話番号'], c['顧客ID']]; },
+    function (c) { return c['顧客名']; }, function (c) { return join([c['ふりがな'], c['状態'] !== '有効' ? c['状態'] : '']); }, 'openCustomer', '顧客ID');
+  add('機器', D.devices, function (d) { var g = IDX.diag[d['機器ID']] || {}; return [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]; },
+    function (d) { return join([d['利用者'], d['機種名']]) || d['機器ID']; }, function (d) { return join([custName(d['顧客ID']), d['種類'], d['シリアル']]); }, 'editRecord:device', '機器ID');
+  add('対応', D.activities, function (a) { return [a['タイトル'], a['内容'], a['現場名'], a['先方担当者'], custWords(a['顧客ID']), a['対応ID']]; },
+    function (a) { return a['タイトル'] || String(a['内容'] || '').split('\n')[0].slice(0, 40) || a['対応ID']; }, function (a) { return join([a['受付日'], custName(a['顧客ID']), a['ステータス']]); }, 'editRecord:activity', '対応ID');
+  add('修理', D.repairs, function (r) { return [r['件名'], r['内容'], r['症状'], r['預かり品'], r['型番'], r['シリアル'], custWords(r['顧客ID']), r['修理ID']]; },
+    function (r) { return r['件名'] || r['預かり品'] || r['修理ID']; }, function (r) { return join([r['受付日'], custName(r['顧客ID']), r['ステータス']]); }, 'editRecord:repair', '修理ID');
+  add('ライセンス', D.licenses, function (l) { return [l['製品名'], custWords(l['顧客ID']), l['ライセンスID']]; },
+    function (l) { return l['製品名']; }, function (l) { return join([custName(l['顧客ID']), l['有効期限'] ? '期限 ' + l['有効期限'] : '']); }, 'editRecord:license', 'ライセンスID');
+  return out;
+}
+var CMDK_ICON = { '顧客': '🏢', '機器': '💻', '対応': '🛠', '修理': '🔧', 'ライセンス': '🔑' };
+function cmdkListHtml(text) {
+  var items = cmdkItems(text);
+  if (!String(text || '').trim()) return '<p class="note cmdk-empty">顧客名・利用者・シリアル・対応の内容などで探せます。<br>↑↓ で選んで Enter で開く。</p>';
+  if (!items.length) return '<p class="note cmdk-empty">見つかりませんでした。' + (!S.all ? '（対応・修理などは、読み込みが終わると探せます）' : '') + '</p>';
+  var last = '';
+  return items.map(function (it, i) {
+    var cap = it.kind !== last ? '<div class="cmdk-cap">' + CMDK_ICON[it.kind] + ' ' + it.kind + '</div>' : '';
+    last = it.kind;
+    return cap + '<button type="button" class="cmdk-item' + (i === 0 ? ' sel' : '') + '" data-cmdk="' + esc(it.act) + '" data-id="' + esc(it.id) + '"><b>' + esc(it.label) + '</b><span>' + esc(it.sub) + '</span>' +
+      (it.more ? '<em>ほか ' + it.more + '件</em>' : '') + '</button>';
+  }).join('');
+}
+ACT.openSearch = function () {
+  if (!S.D) return;
+  if (document.querySelector('#modals .cmdk')) return;
+  var top = $('modals').lastElementChild;
+  if (top && top.querySelector('.sheet-list')) closeModal(top.firstChild);      // スマホのメニューから開いた時は、メニューを閉じてから
+  if (!S.all) ensureGroups(['act', 'rep', 'lic']);
+  var wrap = openModal('<div class="cmdk"><div class="cmdk-bar"><span aria-hidden="true">🔍</span><input type="search" id="cmdkQ" placeholder="探す（顧客・機器・対応・修理・ライセンス）" autocomplete="off" aria-label="探す">' +
+    '<button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></div><div class="cmdk-list" id="cmdkList">' + cmdkListHtml('') + '</div></div>', true);
+  wrap.classList.add('cmdk-wrap');
+  var input = wrap.querySelector('#cmdkQ'), list = wrap.querySelector('#cmdkList');
+  var draw = function () { list.innerHTML = cmdkListHtml(input.value); };
+  input.addEventListener('input', draw);
+  input.addEventListener('keydown', function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    var items = Array.prototype.slice.call(list.querySelectorAll('.cmdk-item')), at = items.indexOf(list.querySelector('.cmdk-item.sel'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!items.length) return;
+      var nx = e.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
+      items.forEach(function (b, i) { b.classList.toggle('sel', i === nx); });
+      items[nx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (items[at]) items[at].click();
+    }
+  });
+  list.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cmdk]');
+    if (!b) return;
+    var parts = b.dataset.cmdk.split(':'), id = b.dataset.id;
+    closeModal(wrap.firstChild);
+    var fn = ACT[parts[0]];
+    if (fn) fn({ dataset: { id: id }, closest: function () { return null; } }, parts[1]);
+  });
+  // 前に読んだデータが届いたら、出し直す
+  var timer = setInterval(function () { if (!wrap.isConnected) { clearInterval(timer); return; } if (input.value.trim()) { var keep = list.scrollTop; draw(); list.scrollTop = keep; } }, 2500);
+  setTimeout(function () { input.focus(); }, 30);
+};
+document.addEventListener('keydown', function (e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key !== 'k' && e.key !== 'K')) return;
+  var t = e.target;
+  // 文章の欄の中の Ctrl+K は「リンクを入れる」（前から）。それ以外の所では検索を開く
+  if (t && t.matches && t.matches('textarea, input[type="text"]') && t.closest('form, .dialog')) return;
+  if (!S.D || !S.ready && !S.preview) return;
+  e.preventDefault();
+  ACT.openSearch();
+});
+
+// ---- 前回と同じ：同じ顧客の、一番新しい対応の「受付方法・種別・機器・現場名・先方担当者」を入れる
+function lastActivityOf(cid, exceptId) {
+  var pool = (S.D.activities || []).concat((S.custActs && S.custActs[cid]) || []);
+  var best = null;
+  pool.forEach(function (a) {
+    if (!a || a._pending || a['顧客ID'] !== cid || a['対応ID'] === exceptId) return;
+    var k = String(a['開始日時'] || a['受付日'] || '') + ' ' + String(a['登録日時'] || '');
+    if (!best || k > best.k) best = { k: k, a: a };
+  });
+  return best ? best.a : null;
+}
+ACT.sameAsLast = function (el) {
+  var form = el.closest('form');
+  if (!form) return;
+  var cid = (form.elements['顧客ID'] || {}).value;
+  if (!cid) { toast('先に顧客を選んでください', true); return; }
+  var a = lastActivityOf(cid, form.dataset.id);
+  if (!a) {
+    if (!S.all && !S.have.act) { toast('対応履歴を読み込んでいます…もう一度押してください'); ensureGroups(['act']); return; }
+    toast('この顧客の前回の対応がありません'); return;
+  }
+  var filled = [];
+  ['受付方法', '対応種別', 'インシデント種別'].forEach(function (k) { if (a[k] && form.elements[k]) { setFormChoice(form, k, a[k]); filled.push(k); } });
+  ['現場名', '先方担当者'].forEach(function (k) { var x = form.elements[k]; if (x && a[k] && !String(x.value).trim()) { x.value = a[k]; filled.push(k); } });
+  var dev = form.elements['機器ID'];
+  if (dev && a['機器ID'] && !dev.value && Array.prototype.some.call(dev.options || [], function (o) { return o.value === a['機器ID']; })) { dev.value = a['機器ID']; dev.dispatchEvent(new Event('change', { bubbles: true })); filled.push('機器'); }
+  flashFields(form, filled);
+  toast(filled.length ? '前回（' + (a['受付日'] || '') + '）と同じ内容を入れました' : '入れられる項目がありませんでした');
+};
+function flashFields(form, names) {
+  names.forEach(function (n) {
+    var box = form.querySelector('[data-field="' + n + '"]') || (form.elements[n] && form.elements[n].closest && form.elements[n].closest('.field'));
+    if (!box) return;
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+  });
+}
+
+// ---- ダークモード（自動＝端末の設定に合わせる／ライト／ダーク）。この端末だけに覚える
+var THEME_KEY = 'pcpkg_theme', THEME_LABEL = { auto: '自動', light: 'ライト', dark: 'ダーク' };
+function themePref() { try { var v = localStorage.getItem(THEME_KEY); return THEME_LABEL[v] ? v : 'auto'; } catch (e) { return 'auto'; } }
+function applyTheme() {
+  var pref = themePref(), mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var dark = pref === 'dark' || (pref === 'auto' && !!(mq && mq.matches));
+  document.documentElement.classList.toggle('dark', dark);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#121815' : '#1F4D3D');
+  document.querySelectorAll('[data-act="themeCycle"]').forEach(function (b) { b.textContent = (dark ? '🌙' : '☀️') + ' 表示：' + THEME_LABEL[pref]; });
+}
+ACT.themeCycle = function () {
+  var order = ['auto', 'light', 'dark'], next = order[(order.indexOf(themePref()) + 1) % 3];
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 覚えられなくても、今は切り替える */ }
+  applyTheme();
+  toast('表示：' + THEME_LABEL[next] + (next === 'auto' ? '（端末の設定に合わせます）' : ''));
+};
+(function () {
+  applyTheme();
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq && mq.addEventListener) mq.addEventListener('change', applyTheme);
+  var menu = document.querySelector('.acct-menu');
+  if (menu && !menu.querySelector('[data-act="themeCycle"]')) {
+    var lo = menu.querySelector('#welcomeLogout');
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn small'; b.setAttribute('data-act', 'themeCycle');
+    menu.insertBefore(b, lo || null);
+    applyTheme();
+  }
+})();
+
+// ---- 電波が無い時の保存：送らずに端末で預かり、つながったら順に送る（送った後に届いたか分からない、は預からない＝二重にならない）
+var OFFQ = [];
+function offlineNow() { return navigator.onLine === false; }
+function offlineQueueAdd(send, label) {
+  if (!offlineNow()) return false;
+  OFFQ.push({ send: send, label: label });
+  offlineChip();
+  toast('電波が無いので、この端末に預かりました（' + label + '）。つながったら自動で送ります');
+  return true;
+}
+function offlineChip() {
+  var chip = document.getElementById('offlineChip');
+  if (!chip) { chip = document.createElement('div'); chip.id = 'offlineChip'; chip.setAttribute('role', 'status'); document.body.appendChild(chip); }
+  var off = offlineNow();
+  chip.hidden = !off && !OFFQ.length;
+  chip.className = off ? 'off' : 'sending';
+  chip.textContent = off ? '📴 オフライン' + (OFFQ.length ? '・未送信 ' + OFFQ.length + '件' : '') : '📤 預かった ' + OFFQ.length + '件を送っています…';
+}
+function offlineFlush() {
+  offlineChip();
+  if (offlineNow() || !OFFQ.length || !S.D) return;
+  var item = OFFQ.shift();
+  offlineChip();
+  Promise.resolve().then(item.send).then(function () { setTimeout(offlineFlush, 300); }, function () { setTimeout(offlineFlush, 300); });
+}
+window.addEventListener('online', function () { setTimeout(offlineFlush, 800); });
+window.addEventListener('offline', offlineChip);
+window.addEventListener('beforeunload', function (e) {
+  if (!OFFQ.length) return;
+  e.preventDefault(); e.returnValue = '';      // 預かったものは「入力の途中（下書き）」にも残っているが、閉じる前に一度だけ確かめる
+});
+
+// ---- アプリとして入れる（Cloudflare 版だけ。ホーム画面・デスクトップにアイコンを置ける）
+var installEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; installButtons(); });
+window.addEventListener('appinstalled', function () { installEvt = null; installButtons(); toast('アプリとして入れました'); });
+function standaloneNow() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+function installButtons() {
+  var menu = document.querySelector('.acct-menu');
+  if (!menu) return;
+  var b = menu.querySelector('[data-act="installApp"]');
+  var show = !!window.CF_BUILD_VERSION && !standaloneNow() && (!!installEvt || /iPhone|iPad|iPod/.test(navigator.userAgent));
+  if (show && !b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn small'; b.setAttribute('data-act', 'installApp'); b.textContent = '📲 アプリとして入れる';
+    menu.insertBefore(b, menu.querySelector('[data-act="themeCycle"]') || null);
+  } else if (!show && b) b.remove();
+}
+ACT.installApp = function () {
+  if (installEvt) { installEvt.prompt(); installEvt.userChoice.then(function () { installEvt = null; installButtons(); }); return; }
+  openModal('<header><h2>📲 ホーム画面に追加</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+    '<div class="body"><ol class="steps"><li>Safari の下の <b>共有ボタン</b>（□に↑）を押す</li><li><b>「ホーム画面に追加」</b>を選ぶ</li><li>右上の <b>「追加」</b> を押す</li></ol><p class="note">次からは、ホーム画面のアイコンから全画面で開けます。</p></div>', true, true);
+};
+if (window.CF_BUILD_VERSION && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* 使えなくても、ふつうに動く */ }); });
+}
+installButtons();
 
 // ===========================================================================
 // 起動

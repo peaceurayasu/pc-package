@@ -113,6 +113,9 @@ for (const part of PARTS) {
 if (/<\?/.test(page)) throw new Error('Admin.html に、置き換えていないテンプレートが残っています');
 page = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
   '<meta name="robots" content="noindex, nofollow">\n<title>' + APP_NAME + '</title>\n<link rel="icon" href="favicon.svg" type="image/svg+xml">\n' +
+  // v0.171.0：アプリとして入れる（ホーム画面・デスクトップ）
+  '<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n' +
+  '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="PC管理">\n' +
   Object.values(lazyFiles).map((f) => '<link rel="prefetch" href="' + f + '" as="script">').join('\n'));
 page = page.replace(/<meta name="file-version"[^>]*>\n/, '<meta name="file-version" content="@file-version ' + APP_VERSION + '">\n');
 writeFileSync(path.join(out, 'index.html'), page);

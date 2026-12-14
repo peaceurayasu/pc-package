@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.171.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1796,7 +1796,8 @@ function openForm(key, rec, preset) {
   var hasQuick = fields.some(function (f) { return f.quick; });
   var quick = fields.filter(function (f) { return !hasQuick || f.quick; });
   var rest = fields.filter(function (f) { return hasQuick && !f.quick; });
-  var html = '<div class="grid2">' + quick.map(one).join('') + '</div>' +
+  var html = (key === 'activity' && isNew ? '<div class="row sameprev"><button type="button" class="btn small" data-act="sameAsLast" title="同じ顧客の前回の対応から、受付方法・種別・機器・現場名などを入れます">↺ 前回と同じ</button></div>' : '') +
+    '<div class="grid2">' + quick.map(one).join('') + '</div>' +
     (rest.length ? '<details class="rest"' + (isNew ? '' : ' open') + '><summary>詳しい項目（' + rest.map(function (f) { return f.label || FIELD_LABEL[f.name] || f.name; }).slice(0, 3).join('・') + ' など）</summary><div class="grid2">' + rest.map(one).join('') + '</div></details>' : '');
   var id = rec ? rec[schema.idField] : '';
   var canDelete = !isNew && S.D.me.isAdmin && DELETE_FN[key] && (key !== 'device' || isPendingCust(rec && rec['顧客ID']));   // 機器は、仮受付のものだけ消せる（v0.64.0）
@@ -2462,7 +2463,7 @@ function submitRecordForm(form, next) {
   var saveT0 = Date.now();
   var saveTok = S.token;
   // v0.126.0：窓はもう閉じて一覧にも出しているので、返事を待つ間も画面は止めない（「保存中…」で操作できなくなっていた）
-  callSave(SAVE_FN[key], cred ? { data: data, cred: cred } : { data: data }).then(function (r) {
+  var sendNow = function () { return callSave(SAVE_FN[key], cred ? { data: data, cred: cred } : { data: data }).then(function (r) {
     if (draftId) { draftDropId(draftId); delete S.sending[draftId]; }     // 保存できたので、下書き（保存の途中）は先に消す
     // v0.135.0：「続きから」を使わずに入れ直した時の、同じ記録の古い下書きも消す（新しい記録は、同じ顧客のもの）
     if (S.D && S.token === saveTok) draftDropSameAs(key, before ? id : '', data['顧客ID'] || '', draftId);
@@ -2514,7 +2515,10 @@ function submitRecordForm(form, next) {
       m.textContent = (e && e.message) || '保存できませんでした。'; m.hidden = false;
       if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });
     }
-  });
+  }); };
+  // v0.171.0：電波が無い時は、送らずに預かる（下書き「保存の途中」にも残っている）。つながったら送る
+  if (typeof offlineQueueAdd === 'function' && offlineQueueAdd(sendNow, schema.label)) return;
+  sendNow();
 }
 // ===========================================================================
 // 記録に付ける写真（対応・修理・機器）
