@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.175.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -176,7 +176,7 @@ function bootCore_(me) {
     today: todayYmd_(),
     stamp: nowStamp_(),            // 「新着だけ読み込む」の目印（v0.67.0）
     me: me,
-    settings: publicSettings_(settings),
+    settings: publicSettings_(settings, !!me.isAdmin),
     logo: logoOf_(settings),
     startView: effectiveStartView_(me, settings),
     startViews: START_VIEWS,
@@ -226,6 +226,7 @@ function bootCore_(me) {
     scanPdfMaxPages: SCAN_PDF_MAX_PAGES,
     photoKinds: Object.keys(PHOTO_TARGETS),
     alertCategories: ALERT_CATEGORIES,
+    chatEvents: CHAT_EVENTS,
     maintPlanRan: maintPlanRanMonth_()      // v0.119.0
   };
   out.coreMs = Date.now() - started;

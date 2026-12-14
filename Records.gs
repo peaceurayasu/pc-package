@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -478,6 +478,7 @@ function saveEntity_(key, params, after) {
       Object.keys(values).forEach(function (k) { rec[k] = values[k]; });
       appendRecord_(ent.sheet, rec);
       logAudit_(ent.label + '追加', newId, customerIdOf_(key, rec), '', '', auditText_(rec[ent.nameField]), me.name);
+      chatAfterSave_(key, null, rec, me);
       // 書いた値から返事を作る（表を読み直さない）
       const made = { record: toClient_(key, echoRow_(ent.sheet, null, rec)), created: true };
       return after ? Object.assign(made, after(rec, me)) : made;
@@ -500,6 +501,7 @@ function saveEntity_(key, params, after) {
       updateRecord_(ent.sheet, existing._row, changes);
       if (changes['顧客ID'] !== undefined) movePhotosOf_(key, id, changes['顧客ID']);
       logAudit_(ent.label + '変更', id, customerIdOf_(key, existing), names.join('、'), befores.join(' / '), afters.join(' / '), me.name);
+      chatAfterSave_(key, existing, changes, me);
     }
     const saved = { record: toClient_(key, echoRow_(ent.sheet, existing, changes)), created: false };
     return after ? Object.assign(saved, after(Object.assign({}, existing, changes), me)) : saved;
@@ -527,6 +529,7 @@ function warmAfterSave(params) {
     const known = {};
     Object.keys(CACHE_DEPS).forEach(function (k) { CACHE_DEPS[k].forEach(function (n) { known[n] = true; }); });
     const sheets = (Array.isArray(p.sheets) ? p.sheets : []).filter(function (n) { return typeof n === 'string' && known[n]; }).slice(0, 6);
+    flushChatQueue_();      // v0.176.0：保存でたまったチャットの通知を、ここで送る（保存の返事を待たせない）
     sheets.forEach(warmAfterSave_);
     return { warmed: sheets };
   });
@@ -1043,6 +1046,14 @@ function saveSettings(params) {
         v = Number(m[1]) + ':' + m[2];
       } else if (type === 'calid') {
         if (v && !/^[^\s<>"']{3,200}$/.test(v)) throw appError_('invalid', '「' + key + '」は、カレンダーのID（例：abc123@group.calendar.google.com）を入れてください。');
+      } else if (type === 'chathook') {
+        // v0.176.0：Google チャットの Webhook。https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…
+        if (v && !CHAT_HOOK_RE.test(v)) throw appError_('invalid', '「' + key + '」は、Google チャットの Webhook の URL（https://chat.googleapis.com/v1/spaces/…）を入れてください。');
+      } else if (type === 'chatevents') {
+        const knownEv = CHAT_EVENTS.map(function (c) { return c[0]; });
+        const pickedEv = v.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+        pickedEv.forEach(function (k) { if (knownEv.indexOf(k) === -1) throw appError_('invalid', '「' + key + '」に、知らない通知が入っています。'); });
+        v = knownEv.filter(function (k) { return pickedEv.indexOf(k) !== -1; }).join(',');
       } else if (type === 'cats') {
         const known = ALERT_CATEGORIES.map(function (c) { return c[0]; });
         const picked = v.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
@@ -1078,14 +1089,16 @@ function saveSettings(params) {
       CacheService.getScriptCache().remove(BRAND_CACHE_KEY);
       CacheService.getScriptCache().remove(TIPS_CACHE_KEY);
       CacheService.getScriptCache().remove(RSS_CACHE_KEY);
-      return { settings: publicSettings_(getSettings_()) };
+      return { settings: publicSettings_(getSettings_(), true) };
     });
   });
 }
 
-function publicSettings_(settings) {
+function publicSettings_(settings, isAdmin) {
   const out = {};
   Object.keys(SETTING_TYPES).forEach(function (k) { out[k] = settings[k]; });
+  // v0.176.0：チャットの Webhook を知っていれば、だれでもそのスペースに書ける。スタッフには「入っているか」だけ
+  if (isAdmin === false && out['GoogleチャットのWebhook']) out['GoogleチャットのWebhook'] = '（設定済み）';
   return out;
 }
 

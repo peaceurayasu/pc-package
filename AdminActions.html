@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.176.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -2011,6 +2011,12 @@ var ACT = {
       }).catch(function (e) { el.disabled = false; failToast(e); });
     });
   },
+  sendChatTest: function (el) {
+    var input = document.querySelector('[data-setting="GoogleチャットのWebhook"]');
+    el.disabled = true;
+    call('sendChatTest', { url: input ? input.value.trim() : '' }).then(function (r) { el.disabled = false; toast('Google チャットに送りました（要対応 ' + r.count + '件）'); })
+      .catch(function (e) { el.disabled = false; failToast(e); });
+  },
   sendAlertMail: function (el) {
     el.disabled = true;
     call('sendAlertMailNow', {}).then(function (r) { el.disabled = false; toast('要対応 ' + r.count + '件を、通知先 ' + r.to + '件に送りました'); })
@@ -2398,6 +2404,11 @@ document.addEventListener('toggle', function (e) {
 window.addEventListener('pagehide', draftFlush);
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') draftFlush(); });
 document.addEventListener('change', function (e) {
+  // v0.176.0：通知する種類の表。「画面」を外したら、その行のメール・チャットは選べなくする
+  if (e.target && e.target.dataset && e.target.dataset.alertcat && e.target.closest('.notifytbl')) {
+    var tr = e.target.closest('tr');
+    Array.prototype.forEach.call(tr.querySelectorAll('input[data-mailcat],input[data-chatcat]'), function (x) { x.disabled = !e.target.checked; });
+  }
   var t = e.target;
   // v0.142.0：チェックで入れる「はい／いいえ」
   if (t && t.dataset && t.dataset.yn) { var ynf = t.closest('form'); if (ynf && ynf.elements[t.dataset.yn]) ynf.elements[t.dataset.yn].value = t.checked ? 'はい' : 'いいえ'; }
@@ -2474,6 +2485,14 @@ document.addEventListener('submit', function (e) {
     Array.prototype.forEach.call(form.querySelectorAll('[data-setting]'), function (el) { values[el.dataset.setting] = el.value; });
     var catBoxes = form.querySelectorAll('input[data-alertcat]');
     if (catBoxes.length) values['要対応に出さない種類'] = Array.prototype.filter.call(catBoxes, function (x) { return !x.checked; }).map(function (x) { return x.dataset.alertcat; }).join(',');
+    // v0.176.0：メール・チャットに入れない種類、チャットに送る出来事
+    var offList = function (sel, key) { return Array.prototype.filter.call(form.querySelectorAll(sel), function (x) { return !x.checked; }).map(function (x) { return x.dataset[key]; }).join(','); };
+    if (form.querySelector('input[data-mailcat]')) values['通知メールに入れない種類'] = offList('input[data-mailcat]', 'mailcat');
+    if (form.querySelector('input[data-chatcat]')) values['チャットに入れない種類'] = offList('input[data-chatcat]', 'chatcat');
+    var evBoxes = form.querySelectorAll('input[data-chatevent]');
+    if (evBoxes.length) values['チャットに送る通知'] = Array.prototype.filter.call(evBoxes, function (x) { return x.checked; }).map(function (x) { return x.dataset.chatevent; }).join(',');
+    // スタッフに見せる「（設定済み）」のままなら、送らない（管理者には本当の URL が届くので、ふつうは起きない）
+    if (values['GoogleチャットのWebhook'] === '（設定済み）') delete values['GoogleチャットのWebhook'];
     call('saveSettings', { values: values }).then(function (r) {
       var D = S.D;
       D.settings = r.settings;

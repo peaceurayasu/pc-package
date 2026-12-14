@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -539,18 +539,144 @@ function dailyAlertsCore_() {
     const latest = alertStates_();
     const open = alerts.filter(function (a) { return !isAlertResolved_(a, latest[a.key], settings, today); });
     const recipients = alertRecipients_(settings);
-    let sent = false;
-    if (fresh.length && recipients.length) {
-      const mail = buildAlertMail_(settings, fresh, open.length, false);
-      MailApp.sendEmail(recipients.join(','), mail.subject, mail.body);
-      sent = true;
-      // 送れたものだけ「通知した」にする（送信で失敗したら、次の朝にもう一度送る）
-      fresh.forEach(function (a) {
-        const st = latest[a.key];
-        if (st) updateRecord_(SHEET_ALERTS, st._row, { '通知日時': now });
-      });
+    // v0.176.0：メールとチャットで、入れる種類を選べる。どちらかで送れたものを「通知した」にする（両方とも失敗したら、次の朝にもう一度）
+    const done = {};
+    let sent = false, chatSent = false;
+    const mailFresh = notifyFilter_(fresh, settings, '通知メールに入れない種類');
+    if (mailFresh.length && recipients.length) {
+      try {
+        const mail = buildAlertMail_(settings, mailFresh, notifyFilter_(open, settings, '通知メールに入れない種類').length, false);
+        MailApp.sendEmail(recipients.join(','), mail.subject, mail.body);
+        sent = true;
+        mailFresh.forEach(function (a) { done[a.key] = true; });
+      } catch (err) { console.error('通知メールを送れませんでした: ' + err); }
     }
-    return { fresh: fresh.length, open: open.length, sent: sent };
+    const chatFresh = notifyFilter_(fresh, settings, 'チャットに入れない種類');
+    if (chatFresh.length && chatEventOn_(settings, 'daily')) {
+      try {
+        postChat_(chatHook_(settings), alertChatText_(settings, chatFresh, notifyFilter_(open, settings, 'チャットに入れない種類').length, false));
+        chatSent = true;
+        chatFresh.forEach(function (a) { done[a.key] = true; });
+      } catch (err) { console.error('Google チャットに送れませんでした: ' + (err && err.message ? err.message : err)); }
+    }
+    fresh.forEach(function (a) {
+      const st = latest[a.key];
+      if (st && done[a.key]) updateRecord_(SHEET_ALERTS, st._row, { '通知日時': now });
+    });
+    return { fresh: fresh.length, open: open.length, sent: sent, chatSent: chatSent };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Google チャットへの通知（v0.176.0）
+//   毎朝のまとめは、メールと同じ時に送る。保存・受信の出来事は、保存の中で送り待ちに入れ（キャッシュ）、
+//   保存の後で画面が呼ぶ warmAfterSave・収集ツールの受信の終わり・30分ごとの起こしておく処理で送る（保存の返事を待たせない）
+// ---------------------------------------------------------------------------
+function chatHook_(settings) {
+  const u = String(settings['GoogleチャットのWebhook'] || '').trim();
+  return CHAT_HOOK_RE.test(u) ? u : '';
+}
+function chatEventOn_(settings, ev) {
+  return !!chatHook_(settings) && String(settings['チャットに送る通知'] || '').split(',').map(function (x) { return x.trim(); }).indexOf(ev) !== -1;
+}
+/** 設定で「入れない」にした種類を除く */
+function notifyFilter_(alerts, settings, key) {
+  const off = String(settings[key] || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+  return off.length ? alerts.filter(function (a) { return off.indexOf(a.category) === -1; }) : alerts;
+}
+/** チャットに1通送る。うまくいかなければ例外 */
+function postChat_(url, text) {
+  if (!url) throw appError_('invalid', 'Google チャットの Webhook が入っていません。');
+  let res;
+  try {
+    res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json; charset=UTF-8', payload: JSON.stringify({ text: String(text).slice(0, 4000) }), muteHttpExceptions: true });
+  } catch (e) {
+    throw appError_('chat', 'Google チャットに送れませんでした。外部への送信の許可がまだ出ていない可能性があります。スクリプトエディタで sendChatTest を一度実行して許可してください。');
+  }
+  const code = res.getResponseCode();
+  if (code < 200 || code >= 300) throw appError_('chat', 'Google チャットに送れませんでした（' + code + '）。Webhook の URL が正しいか、スペースから消されていないかを確かめてください。');
+}
+/** 毎朝のまとめをチャット向けの文にする（メールの本文を、チャットの太字に） */
+function alertChatText_(settings, alerts, openCount, isTest) {
+  const mail = buildAlertMail_(settings, alerts, openCount, isTest);
+  const body = mail.body.split('\n').filter(function (l) { return l.indexOf('このメールは') !== 0; })
+    .map(function (l) { return /^■ /.test(l) ? '*' + l.slice(2) + '*' : l; }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return '🔔 *' + mail.subject + '*\n' + body;
+}
+function chatCustName_(customerId) {
+  try {
+    const c = findById_(SHEET_CUSTOMERS, '顧客ID', customerId);
+    return c ? String(c['顧客名']) : String(customerId || '');
+  } catch (e) { return String(customerId || ''); }
+}
+/** 送り待ちに入れる（保存・受信のロックの中で呼ぶ）。設定で選んでいない出来事は入れない */
+function queueChat_(ev, text) {
+  try {
+    if (!chatEventOn_(getSettings_(), ev)) return;
+    const cache = CacheService.getScriptCache();
+    let q = [];
+    try { q = JSON.parse(cache.get(CHAT_QUEUE_KEY) || '[]'); } catch (e) { q = []; }
+    if (!Array.isArray(q)) q = [];
+    if (q.length >= CHAT_QUEUE_MAX) return;
+    q.push(String(text).slice(0, 500));
+    cache.put(CHAT_QUEUE_KEY, JSON.stringify(q), 21600);
+  } catch (e) { console.warn('チャットの送り待ちに入れられませんでした: ' + e); }
+}
+/** 対応・修理の保存の後（saveEntity_ のロックの中）。before は前の行（新しい時は null）、rec は新しい行か、変えた列だけ */
+function chatAfterSave_(key, before, rec, me) {
+  if (key !== 'activity' && key !== 'repair') return;
+  const isAct = key === 'activity';
+  const doneWord = isAct ? ACTIVITY_DONE : REPAIR_DONE;
+  const row = Object.assign({}, before || {}, rec);
+  let ev = '', head = '';
+  if (!before) {
+    ev = isAct ? 'act_new' : 'rep_new';
+    head = isAct ? '🆕 対応を記録' : '🔧 修理を受付';
+  } else if (rec['ステータス'] === doneWord && String(before['ステータス']) !== doneWord) {
+    ev = isAct ? 'act_done' : 'rep_done';
+    head = isAct ? '✅ 対応が完了' : '✅ 修理が完了';
+  }
+  if (!ev) return;
+  const title = String((isAct ? row['タイトル'] || row['内容'] : row['件名']) || '').replace(/\s+/g, ' ').slice(0, 60);
+  const id = row[ENTITIES[key].idField];
+  queueChat_(ev, head + '：' + chatCustName_(row['顧客ID']) + '｜' + title + '（' + [row['ステータス'], me && me.name].filter(function (x) { return x; }).join('・') + '・' + id + '）');
+}
+/** 送り待ちを1通にまとめて送る。送った件数を返す */
+function flushChatQueue_() {
+  const cache = CacheService.getScriptCache();
+  if (!cache.get(CHAT_QUEUE_KEY)) return 0;
+  const q = withLock_(function () {
+    let x = [];
+    try { x = JSON.parse(cache.get(CHAT_QUEUE_KEY) || '[]'); } catch (e) { x = []; }
+    cache.remove(CHAT_QUEUE_KEY);
+    return Array.isArray(x) ? x : [];
+  });
+  if (!q.length) return 0;
+  const settings = getSettings_();
+  const url = chatHook_(settings);
+  if (!url) return 0;
+  const site = siteUrl_();
+  try { postChat_(url, q.join('\n') + (site ? '\n' + site : '')); } catch (e) { console.warn('チャットに送れませんでした: ' + (e && e.message ? e.message : e)); return 0; }
+  return q.length;
+}
+
+/**
+ * 設定の「チャットに送ってみる」（管理者）。url を渡せば、まだ保存していない URL で試す
+ * @param {{token:string, url?:string}} params
+ */
+function sendChatTest(params) {
+  return api_(function () {
+    requireSession_(params && params.token, true);
+    const settings = getSettings_();
+    const typed = String((params && params.url) || '').trim();
+    if (typed && typed !== '（設定済み）' && !CHAT_HOOK_RE.test(typed)) throw appError_('invalid', 'Google チャットの Webhook の URL（https://chat.googleapis.com/v1/spaces/…）を入れてください。');
+    const url = typed && typed !== '（設定済み）' ? typed : chatHook_(settings);
+    if (!url) throw appError_('invalid', '「GoogleチャットのWebhook」が入っていません。');
+    const today = todayYmd_();
+    const states = alertStates_();
+    const open = notifyFilter_(computeAlerts_().filter(function (a) { return !isAlertResolved_(a, states[a.key], settings, today); }), settings, 'チャットに入れない種類');
+    postChat_(url, '✅ ' + APP_NAME + ' からのテスト送信です。このスペースに通知が届きます。\n\n' + alertChatText_(settings, open, open.length, true));
+    return { count: open.length };
   });
 }
 
@@ -603,7 +729,7 @@ function sendAlertMailNow(params) {
     if (!recipients.length) throw appError_('invalid', '「通知先メール」が入っていません。先に保存してください。');
     const today = todayYmd_();
     const states = alertStates_();
-    const open = computeAlerts_().filter(function (a) { return !isAlertResolved_(a, states[a.key], settings, today); });
+    const open = notifyFilter_(computeAlerts_().filter(function (a) { return !isAlertResolved_(a, states[a.key], settings, today); }), settings, '通知メールに入れない種類');
     const mail = buildAlertMail_(settings, open, open.length, true);
     try {
       MailApp.sendEmail(recipients.join(','), mail.subject, mail.body);
@@ -697,6 +823,7 @@ function runWarmUp(e) {
     return t.getHandlerFunction() === WARM_TRIGGER_FUNCTION && String(t.getUniqueId()) === uid;
   });
   if (!real || !isSetupDone_()) return;
+  try { flushChatQueue_(); } catch (err) { console.warn('チャットの通知でエラー: ' + err); }      // 送り残しがあれば（v0.176.0）
   try { warmUpCore_(); } catch (err) { console.warn('起こしておく処理でエラー: ' + (err && err.stack ? err.stack : err)); }
 }
 

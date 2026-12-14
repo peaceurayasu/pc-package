@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.175.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.175.0';
+const APP_VERSION = '0.176.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,22 +16,22 @@ const APP_VERSION = '0.175.0';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.171.0',
-  'AdminActions.html': '0.175.0',
+  'AdminActions.html': '0.176.0',
   'AdminCore.html': '0.175.0',
-  'AdminCss.html': '0.174.0',
-  'AdminMobile.html': '0.175.0',
+  'AdminCss.html': '0.176.0',
+  'AdminMobile.html': '0.176.0',
   'AdminModals.html': '0.175.0',
   'AdminViews.html': '0.175.0',
-  'Alerts.gs': '0.174.0',
-  'Api.gs': '0.169.0',
+  'Alerts.gs': '0.176.0',
+  'Api.gs': '0.176.0',
   'Auth.gs': '0.138.0',
-  'Code.gs': '0.175.0',
-  'Config.gs': '0.175.0',
+  'Code.gs': '0.176.0',
+  'Config.gs': '0.176.0',
   'Db.gs': '0.174.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.164.0',
-  'Receiver.gs': '0.174.0',
-  'Records.gs': '0.174.0',
+  'Receiver.gs': '0.176.0',
+  'Records.gs': '0.176.0',
   'Scan.gs': '0.166.0',
   'Setup.gs': '0.163.0'
 };
@@ -473,6 +473,10 @@ const SETTING_DEFAULTS = [
   ['韓国語を日本語に訳す', YES, '対応・修理・保守・社内メモの文に韓国語（ハングル）があったら、保存の時に日本語に訳す。原文も下に残す（v0.140.0）'],
   ['放置の目安の日数', '3', '未完了の対応・修理で、この日数以上動き（更新）が無いものを、一覧で目立たせる。0で目立たせない（v0.140.0）'],
   ['通知先メール', '', '要対応の通知メールを送る先。複数は「,」で区切る（5件まで）。空なら送らない'],
+  ['GoogleチャットのWebhook', '', 'Google チャットのスペースの Webhook の URL（https://chat.googleapis.com/v1/spaces/…）。入れると、下の「チャットに送る通知」をそのスペースに送る。空なら送らない（v0.176.0）'],
+  ['チャットに送る通知', 'daily', 'Google チャットに送る出来事のキー（画面の「設定」で選ぶ。ここは直接さわらない。v0.176.0）'],
+  ['通知メールに入れない種類', '', '毎朝の通知メールに入れない要対応の種類（画面の「設定」で選ぶ。ここは直接さわらない。v0.176.0）'],
+  ['チャットに入れない種類', '', '毎朝の Google チャットに入れない要対応の種類（画面の「設定」で選ぶ。ここは直接さわらない。v0.176.0）'],
   ['通知の時刻', '8', '毎朝の通知を送る時刻（0〜23時）。変えたらメニューの「毎朝の通知を設定」をやり直す'],
   ['イベントエラーのしきい値', '200', '収集ツールのイベントエラーがこの件数以上の機器を出す。0で出さない'],
   ['ディスク異常を出す', YES, '収集ツールがディスクの異常イベントを見つけた機器を出す'],
@@ -536,6 +540,10 @@ const SETTING_TYPES = {
   '韓国語を日本語に訳す': 'yesno',
   '放置の目安の日数': 'days',
   '通知先メール': 'emails',
+  'GoogleチャットのWebhook': 'chathook',
+  'チャットに送る通知': 'chatevents',
+  '通知メールに入れない種類': 'cats',
+  'チャットに入れない種類': 'cats',
   '通知の時刻': 'hour',
   'イベントエラーのしきい値': 'count',
   'ディスク異常を出す': 'yesno',
@@ -604,6 +612,18 @@ const ALERT_CATEGORIES = [
 // 多発の判定で数える対応種別の名前（選択肢シートの値と同じにしておくこと）
 const ACTIVITY_KIND_REMOTE = 'リモート';
 const ACTIVITY_KIND_VISIT = '訪問';
+// Google チャットへの通知（v0.176.0）。[キー, 画面での名前]
+const CHAT_EVENTS = [
+  ['daily', '毎朝の要対応のまとめ'],
+  ['act_new', '対応を新しく記録した時'],
+  ['act_done', '対応が完了になった時'],
+  ['rep_new', '修理を受け付けた時'],
+  ['rep_done', '修理が完了になった時'],
+  ['pc_new', '収集ツールから新しいPCが届いた時']
+];
+const CHAT_HOOK_RE = /^https:\/\/chat\.googleapis\.com\/v1\/spaces\/[A-Za-z0-9_-]{4,80}\/messages\?[A-Za-z0-9_\-=&%.]{10,600}$/;
+const CHAT_QUEUE_KEY = 'chat_queue';
+const CHAT_QUEUE_MAX = 30;
 const ALERT_TRIGGER_FUNCTION = 'runDailyAlerts';
 const FEED_TRIGGER_FUNCTION = 'runFeedCheck';     // RSS を確かめる（1時間ごとに呼び、設定の間隔がたっていれば読む。v0.113.0）
 // GAS を起こしておく（v0.21.0）。時間のトリガーで30分ごとに呼び、この時間帯だけ、控え（キャッシュ）を作っておく。

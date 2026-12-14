@@ -726,3 +726,18 @@ test('日付：fmtDate_（速い作り方）は Utilities.formatDate と同じ�
   const old = new Date(Date.UTC(1899, 11, 29, 15, 0));
   assert.equal(G.fmtDate_(old, false), U.formatDate(old, tz, 'yyyy-MM-dd'));
 });
+
+test('通知：Google チャットの Webhook の形・種類の除外・スタッフへの隠し（v0.176.0）', () => {
+  assert.ok(G.CHAT_HOOK_RE.test('https://chat.googleapis.com/v1/spaces/AAAAbc123/messages?key=abcdefghijk&token=xyz123456'));
+  assert.ok(!G.CHAT_HOOK_RE.test('https://example.com/v1/spaces/AAAAbc123/messages?key=abcdefghijk'));
+  assert.ok(!G.CHAT_HOOK_RE.test('https://chat.googleapis.com/v1/spaces/AAAAbc123/messages?key=a"><script>'));
+  const alerts = [{ category: 'disk' }, { category: 'stale' }, { category: 'license' }];
+  assert.deepEqual(G.notifyFilter_(alerts, { 'チャットに入れない種類': 'stale, disk' }, 'チャットに入れない種類').map((a) => a.category), ['license']);
+  assert.equal(G.notifyFilter_(alerts, {}, '通知メールに入れない種類').length, 3);
+  const s = { 'GoogleチャットのWebhook': 'https://chat.googleapis.com/v1/spaces/AAAAbc123/messages?key=abcdefghijk&token=xyz123456' };
+  assert.equal(G.publicSettings_(s, false)['GoogleチャットのWebhook'], '（設定済み）');
+  assert.equal(G.publicSettings_(s, true)['GoogleチャットのWebhook'], s['GoogleチャットのWebhook']);
+  assert.equal(G.chatEventOn_(Object.assign({ 'チャットに送る通知': 'daily,act_new' }, s), 'act_new'), true);
+  assert.equal(G.chatEventOn_(Object.assign({ 'チャットに送る通知': 'daily' }, s), 'act_new'), false);
+  assert.equal(G.chatEventOn_({ 'チャットに送る通知': 'daily' }, 'daily'), false);
+});

@@ -1,4 +1,4 @@
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Api.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Api.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ）
 /**
  * Api.gs … 管理画面を Cloudflare Pages などの別のサイトから出す時の入口（v0.169.0）
  *
@@ -24,7 +24,7 @@ const ADMIN_API_FNS = [
   'resetStaffPassword', 'resolveAlert', 'resumeSession', 'revealCredential', 'saveActivity', 'saveCredential', 'saveCustomer',
   'saveDevice', 'saveLayout', 'saveLayoutImage', 'saveLicense', 'saveLicenseBulk', 'saveLoan', 'saveLogo', 'saveMaintenance',
   'saveMaker', 'saveMemo', 'saveMyStartView', 'saveMyView', 'saveNetDevice', 'saveNotice', 'saveProject', 'saveRental',
-  'saveRepair', 'saveSalesLog', 'saveSettings', 'saveStaff', 'saveToolRelease', 'saveWinInfo', 'sendAlertMailNow',
+  'saveRepair', 'saveSalesLog', 'saveSettings', 'saveStaff', 'saveToolRelease', 'saveWinInfo', 'sendAlertMailNow', 'sendChatTest',
   'setAttachmentVisible', 'setOptionActive', 'unresolveAlert', 'uploadAttachment', 'uploadPhoto', 'warmAfterSave',
 ];
 

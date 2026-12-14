@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -27,6 +27,7 @@ function doPost(e) {
   try {
     result = receiveCore_(e);
     result.ok = true;
+    try { flushChatQueue_(); } catch (err) { console.warn('チャットの通知を送れませんでした: ' + err); }      // v0.176.0
   } catch (err) {
     if (err && err.appCode) {
       result = { ok: false, error: err.appCode, message: err.message };
@@ -196,6 +197,7 @@ function receiveCore_(e) {
       });
       logAudit_('機器自動登録', deviceId, customerId, '', '', [computerName, model, junk ? '' : serial].filter(function (x) { return x; }).join(' / '), tokenless ? '収集ツール（トークンなし）' : '収集ツール');
       created = true;
+      queueChat_('pc_new', '🖥 新しいPCが届きました：' + chatCustName_(customerId) + '｜' + [computerName, maker, model].filter(function (x) { return x; }).join(' ') + '（' + deviceId + '）');
     } else {
       deviceId = String(device['機器ID']);
       const fill = {};

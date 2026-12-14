@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.176.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -2291,6 +2291,7 @@ var SETTING_FIELDS = [
 ];
 var ALERT_SETTING_FIELDS = [
   ['通知先メール', 'text', '要対応の通知メールを送る先。複数は「,」で区切る（5件まで）。空なら送りません'],
+  ['GoogleチャットのWebhook', 'chathook', 'Google チャットのスペース名 →「アプリと統合」→「Webhook を追加」で作った URL です。入れると、下で選んだ通知をそのスペースに送ります。空なら送りません'],
   ['通知の時刻', 'number:23', '毎朝の通知を送る時刻（0〜23時）。変えたら、スプレッドシートのメニュー「毎朝の通知を設定」をやり直してください'],
   ['イベントエラーのしきい値', 'number:99999', '収集ツールのイベントエラーがこの件数以上の機器を出します'],
   ['ディスク異常を出す', 'yesno', '収集ツールがディスクの異常イベントを見つけた機器を出します'],
@@ -2316,11 +2317,20 @@ var SETTING_GROUPS = [
   ['Windows情報・Tips の配信', 'RSS から自動で取り込みます', ['RSSで自動取得する', 'RSSの言葉（不具合・ドライバー）', 'RSSの言葉（セキュリティ）', 'RSSの言葉（PCパーツ）', 'RSSの除外ワード', 'RSSを止める媒体', 'RSSの追加URL', 'Windows情報を取り込む', 'Tipsを取り込む', '取り込んだWindows情報をお客様に見せる', '配信を確かめる間隔（時間）', 'Windows情報を残す日数', 'Tipsを出す']]
 ];
 var ALERT_SETTING_GROUPS = [
-  ['毎朝の通知', '新しく出た要対応を、毎朝メールで知らせます', ['通知先メール', '通知の時刻']],
+  ['毎朝の通知', '新しく出た要対応を、毎朝メールで知らせます（入れる種類は、下の「通知する種類」で選べます）', ['通知先メール', '通知の時刻']],
   ['収集ツール・PCの状態', '収集ツールから届いた値で出すもの', ['イベントエラーのしきい値', 'ディスク異常を出す', '収集ツール未受信の日数']],
   ['対応・修理', '対応履歴・修理履歴から出すもの', ['修理の長期化の日数', '対応の保留の日数', 'リモート多発の回数', '訪問多発の回数', 'スポット保守の確認日']],
   ['期限', '期限が近づいたら出すもの', ['ライセンス期限の手前日数', 'レンタル返却の手前日数', 'アラートの再表示日数']]
 ];
+// v0.176.0：Google チャット
+var CHAT_SETTING_GROUP = ['Googleチャット', '選んだ出来事を、Google チャットのスペースに送ります（毎朝のまとめは、メールと同じ時刻）', ['GoogleチャットのWebhook']];
+function chatEventsHtml() {
+  var on = String(S.D.settings['チャットに送る通知'] || '').split(',');
+  return '<div class="field"><span class="lab">チャットに送るもの</span><div class="checks">' + (S.D.chatEvents || []).map(function (c) {
+    return '<label><input type="checkbox" data-chatevent="' + esc(c[0]) + '"' + (on.indexOf(c[0]) !== -1 ? ' checked' : '') + '>' + esc(c[1]) + '</label>';
+  }).join('') + '</div><span class="note">対応・修理・新しいPCは、保存のすぐ後にまとめて送ります。</span></div>' +
+    '<div><button type="button" class="btn" data-act="sendChatTest">チャットに送ってみる</button></div>';
+}
 function settingField(name) {
   var all = SETTING_FIELDS.concat(ALERT_SETTING_FIELDS);
   for (var i = 0; i < all.length; i++) if (all[i][0] === name) return { f: all[i], id: 'set_' + i };
@@ -2337,6 +2347,7 @@ function settingInputHtml(f, id) {
   var input = kind[0] === 'start' ? '<select id="' + id + '" data-setting="' + esc(f[0]) + '">' + optionsHtml(S.D.startViews.map(function (n) { return [n, startLabel(n)]; }), v) + '</select>'
     : kind[0] === 'yesno' ? '<select id="' + id + '" data-setting="' + esc(f[0]) + '">' + optionsHtml(['はい', 'いいえ'], v) + '</select>'
     : kind[0] === 'number' ? '<input type="number" inputmode="numeric" min="' + (kind[2] || 0) + '" max="' + (kind[1] || 3650) + '" id="' + id + '" data-setting="' + esc(f[0]) + '" value="' + esc(v) + '">'
+    : kind[0] === 'chathook' ? '<input type="url" id="' + id + '" data-setting="' + esc(f[0]) + '" placeholder="https://chat.googleapis.com/v1/spaces/…" autocomplete="off" value="' + esc(v) + '">'
     : kind[0] === 'folder' ? '<input type="url" id="' + id + '" data-setting="' + esc(f[0]) + '" placeholder="https://drive.google.com/drive/folders/…" value="' + esc(v ? 'https://drive.google.com/drive/folders/' + v : '') + '">'
     : '<input type="text" id="' + id + '" data-setting="' + esc(f[0]) + '" value="' + esc(v) + '">';
   return '<div class="field">' + labelWithHint(id, f[0], f[2]) + input + hintHtml(f[2]) + '</div>';
@@ -2419,7 +2430,8 @@ VIEWS.settings = function () {
       SETTING_GROUPS.map(function (g) { return settingGroupHtml(g); }).join('') + save('基本設定を保存') + '</form></section>' +
     '<section class="panel" id="setAlert"><h2>要対応と通知</h2><form class="pad settings-form" id="alertSettingsForm" data-done="要対応と通知の設定を保存しました">' +
       settingGroupHtml(ALERT_SETTING_GROUPS[0], notify, '<div><button type="button" class="btn" data-act="sendAlertMail">今の要対応をメールで送ってみる</button></div>') +
-      '<fieldset class="setgrp setfind-item"><legend>要対応に出す種類</legend>' + alertCatsHtml() + '</fieldset>' +
+      (D.chatEvents ? settingGroupHtml(CHAT_SETTING_GROUP, '', chatEventsHtml()) : '') +      // 前の版の GAS には無い（差し替えるまで出さない）
+      '<fieldset class="setgrp setfind-item"><legend>通知する種類（画面・メール・チャット）</legend>' + alertCatsHtml() + '</fieldset>' +
       ALERT_SETTING_GROUPS.slice(1).map(function (g) { return settingGroupHtml(g); }).join('') +
       '<p class="note">しきい値・日数・回数を 0 にしても、その種類は出しません（ライセンス期限は、0 でも期限切れを出します）。</p>' +
       save('要対応と通知の設定を保存') + '</form></section>' +
@@ -2428,13 +2440,19 @@ VIEWS.settings = function () {
     '<section class="panel" id="releasePanel"><span id="setRelease"></span><h2>収集ツールの配布（自動更新）</h2><div class="pad" id="releaseBox">' + releaseHtml() + '</div></section>' +
     '</div></div>';
 };
-/** 要対応に出す種類（チェックを外すと、全員の画面と通知メールから外れる） */
+/** v0.176.0：要対応の種類ごとに、画面に出す・毎朝のメールに入れる・チャットに入れるを選ぶ */
 function alertCatsHtml() {
-  var hidden = String(S.D.settings['要対応に出さない種類'] || '').split(',');
-  return '<div class="field" id="alertCats"><div class="checks">' +
+  var list = function (k) { return String(S.D.settings[k] || '').split(','); };
+  var hidden = list('要対応に出さない種類'), noMail = list('通知メールに入れない種類'), noChat = list('チャットに入れない種類');
+  var ch = !!S.D.chatEvents;      // 前の版の GAS なら「画面」だけ
+  var box = function (attr, key, on, dis, label) { return '<td><input type="checkbox" ' + attr + '="' + esc(key) + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"></td>'; };
+  return '<div class="field" id="alertCats"><div class="tablewrap"><table class="notifytbl"><thead><tr><th>種類</th><th>画面</th>' + (ch ? '<th>メール</th><th>チャット</th>' : '') + '</tr></thead><tbody>' +
     S.D.alertCategories.map(function (c) {
-      return '<label><input type="checkbox" data-alertcat="' + esc(c[0]) + '"' + (hidden.indexOf(c[0]) === -1 ? ' checked' : '') + '>' + esc(c[1]) + '</label>';
-    }).join('') + '</div><span class="note">チェックを外した種類は、全員の画面（要対応・件数）と毎朝の通知メールに出なくなります。</span></div>';
+      var show = hidden.indexOf(c[0]) === -1;
+      return '<tr><th>' + esc(c[1]) + '</th>' + box('data-alertcat', c[0], show, false, c[1] + 'を画面に出す') +
+        (ch ? box('data-mailcat', c[0], noMail.indexOf(c[0]) === -1, !show, c[1] + 'を毎朝のメールに入れる') +
+        box('data-chatcat', c[0], noChat.indexOf(c[0]) === -1, !show, c[1] + 'を毎朝のチャットに入れる') : '') + '</tr>';
+    }).join('') + '</tbody></table></div><span class="note">「画面」を外した種類は、全員の画面（要対応・件数）にも、メール・チャットにも出なくなります。メール・チャットだけ外すと、画面には出ますが毎朝の通知には入りません。</span></div>';
 }
 function logoSetHtml() {
   var logo = currentLogo();
