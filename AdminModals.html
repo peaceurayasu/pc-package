@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.171.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.171.1';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -2214,12 +2214,13 @@ function applyViewChanges(r) {
   reindex();
   return changed;
 }
-function applyChanges(r, noRender) {
+function applyChanges(r, noRender, withDiag) {
   var D = S.D, changed = 0;
   var merge = function (name, idField, recs, ids) { changed += mergeList(name, idField, recs, ids); };
   merge('customers', '顧客ID', r.customers, r.customerIds);
   merge('devices', '機器ID', r.devices, r.deviceIds);
-  if (S.have.diag) merge('diagnostics', '機器ID', r.diagnostics, r.diagnosticIds);
+  // v0.171.1：収集ツールの情報を頼んでいない返事（withDiag:false）は、空の一覧が来る。「全部消えた」と読まない
+  if (S.have.diag && withDiag !== false && r.diagnosticIds !== null) merge('diagnostics', '機器ID', r.diagnostics, r.diagnosticIds);
   reindex();
   if (S.view === 'customer' && !IDX.cust[S.customerId]) { S.view = 'customers'; S.customerId = ''; S.sub = 'devices'; }
   if (changed) S.alertsStale = true;                       // 要対応の一覧も、このあと読み直す

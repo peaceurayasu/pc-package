@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.171.1';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -468,7 +468,8 @@ function changesCore_(p) {
       diagnostics: diags.filter(function (g) { return newer(g['受信日時']) || newer(g['レポート受信日時']); }),
       customerIds: customers.map(function (c) { return String(c['顧客ID']); }),
       deviceIds: devices.map(function (d) { return String(d['機器ID']); }),
-      diagnosticIds: diags.map(function (g) { return String(g['機器ID']); })
+      // 収集ツールの情報を読んでいない時は null（「全部消えた」と読まれないように。v0.171.1）
+      diagnosticIds: p.withDiag === false ? null : diags.map(function (g) { return String(g['機器ID']); })
     };
   }
 }

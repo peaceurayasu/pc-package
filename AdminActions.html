@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.171.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.171.1';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -720,7 +720,9 @@ var ACT = {
     var token = S.token, epoch = S.epoch;
     var groups = [];
     (only || viewNeed(S.view, S.sub).concat(viewSoft(S.view, S.sub))).forEach(function (g) { if (groups.indexOf(g) === -1 && g !== 'diag') groups.push(g); });
-    var useDiag = !only && viewNeed(S.view, S.sub).concat(viewSoft(S.view, S.sub)).indexOf('diag') !== -1 && !!S.have.diag;
+    // v0.171.1：収集ツールの情報を持っている時は、どの画面でも一緒に受ける（控えから読むので軽い）。
+    //   前は、使わない画面（対応履歴など）では受けず、空の「今あるID」を「全部消えた」と読んでいた → 「最新の記録 512件」のように全台数が出て、収集ツールの情報も画面から消えていた
+    var useDiag = !!S.have.diag;
     var pending = viewTimer ? sendView() : Promise.resolve();
     var done = function () { refreshBusy = false; $('blocker').hidden = true; };
     var alive = function () { return S.D && S.token === token && S.epoch === epoch; };
@@ -752,11 +754,11 @@ var ACT = {
         n += applyViewChanges(r);
         // 顧客ごと・期間ごとの対応の一覧も、差分で直す（読み直さない。v0.106.0）
         if (r.delta && r.delta.activities && typeof mergeActExtras === 'function') mergeActExtras(r.delta.activities.recs);
-        if (r.core) { n += applyChanges(r.core, true); S.syncStamp = r.core.stamp || S.syncStamp; }
+        if (r.core) { n += applyChanges(r.core, true, useDiag); S.syncStamp = r.core.stamp || S.syncStamp; }
       }, function () { return fullLoad(haveG); });
       var coreCall = !withCore && S.syncStamp ? call('getChanges', { since: S.syncStamp, withDiag: useDiag, cached: true }).then(function (r) {
         if (!alive()) return;
-        n += applyChanges(r, true);
+        n += applyChanges(r, true, useDiag);
         S.syncStamp = r.stamp || S.syncStamp;
       }) : Promise.resolve();
       return Promise.all([deltaCall, coreCall, auto ? Promise.resolve() : fullLoad(missG)]).then(function () {
