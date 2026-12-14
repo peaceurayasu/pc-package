@@ -689,3 +689,26 @@ test('スキャン：一覧は、付けたもの・PDFと画像以外・古い�
   assert.deepEqual(got, ['b', 'a', 'f']);
   assert.deepEqual(plain(G.pickScanFiles_(files, [], now - 60 * day, 2)).map((f) => f.id), ['b', 'a']);
 });
+
+test('API：管理画面が呼ぶ関数は全部 ADMIN_API_FNS にあり、全部定義されている', () => {
+  const fns = plain(G.ADMIN_API_FNS);
+  const html = ['Admin.html', 'AdminCore.html', 'AdminViews.html', 'AdminMobile.html', 'AdminModals.html', 'AdminActions.html']
+    .filter((f) => existsSync(new URL('../' + f, import.meta.url)))
+    .map((f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n');
+  const used = new Set([...html.matchAll(/\bcall\('([A-Za-z_$][\w$]*)'/g)].map((m) => m[1]));
+  for (const n of used) assert.ok(fns.includes(n), n + ' が ADMIN_API_FNS にない');
+  for (const n of fns) {
+    assert.ok(!n.endsWith('_'), n + ' は内部用（_ 付き）');
+    assert.equal(typeof G[n], 'function', n + ' が定義されていない');
+  }
+});
+
+test('API：adminApiCore_ は一覧にない関数や形の崩れた呼び出しを断る', () => {
+  const req = (s) => ({ parameter: { api: '1' }, postData: { contents: s } });
+  assert.equal(G.adminApiCore_(req('{"fn":"setupWarmTrigger","p":{}}')).error, 'invalid');
+  assert.equal(G.adminApiCore_(req('{"fn":"constructor"}')).error, 'invalid');
+  assert.equal(G.adminApiCore_(req('壊れたJSON')).error, 'invalid');
+  assert.equal(G.adminApiCore_(req('null')).error, 'invalid');
+  assert.equal(G.isAdminApiRequest_({ parameter: { api: '1' } }), true);
+  assert.equal(G.isAdminApiRequest_({ parameter: {} }), false);
+});

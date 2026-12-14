@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -710,7 +710,7 @@ function resumeFromTicket(ticket, failMsg) {
   resumeBusy = true;
   if (S.D && !S.restoreLoc) { S.restoreLoc = currentLoc(); delete S.restoreLoc.m; }     // 使っている途中なら、今の場所に戻す（開いている窓は、そのまま残す）
   S.timing = { t0: Date.now() };
-  showSplash('ログインを戻しています…');
+  if (!S.preview) showSplash('ログインを戻しています…');
   S.ticket = ticket;
   $('loginBtn').disabled = true;
   call('resumeSession', { ticket: ticket, withRest: !isPhone(), keep: keepGet(KEEP_CHOICE_KEY) === '1' }, true).then(function (r) {

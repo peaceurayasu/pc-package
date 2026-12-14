@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -757,7 +757,7 @@ function cacheNoteHtml() {
 function timingHtml() {
   var t = S.timing, sec = function (ms) { return (Math.round(ms / 100) / 10).toFixed(1) + '秒'; };
   if (!t.first) return '';
-  return '<span id="timing">読み込み：' + (PAGE_MS ? 'ページ ' + sec(PAGE_MS) + '／' : '') + '最初の表示まで ' + sec(t.first) + (t.coreMs !== undefined ? '（うちサーバー ' + sec(t.coreMs) + '）' : '') +
+  return '<span id="timing">読み込み：' + (PAGE_MS ? 'ページ ' + sec(PAGE_MS) + '／' : '') + (PREVIEW_MS ? '前回の画面 ' + sec(PREVIEW_MS) + '／' : '') + '最初の表示まで ' + sec(t.first) + (t.coreMs !== undefined ? '（うちサーバー ' + sec(t.coreMs) + '）' : '') +
     (t.all ? '／全部そろうまで ' + sec(t.all) + (t.restMs !== undefined ? '（うちサーバー ' + sec(t.restMs) + '）' : '') : '') +
     (t.loginSrv !== undefined ? '／ログインのサーバー ' + sec(t.loginSrv) : '') + (t.save ? '／最後の保存 ' + sec(t.save) + (t.saveSrv !== undefined ? '（うちサーバー ' + sec(t.saveSrv) + '）' : '') : '') + cacheNoteHtml() +
     '</span>';

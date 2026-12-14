@@ -1,0 +1,17 @@
+# Cloudflare Pages のヘッダー（v0.169.0）
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob: data: https://drive.google.com https://docs.google.com https://*.googleusercontent.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# 画面のページ：毎回、新しいかを確かめる（新しい版を出したら、すぐ届く）
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+
+# CSS・JS：名前に中身の印が付いているので、ブラウザに1年残す
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

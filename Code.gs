@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.147.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -163,6 +163,7 @@ function effectiveStartView_(me, settings) {
  */
 function bootCore_(me) {
   const started = Date.now();
+  ensureWarmTriggerAuto_();           // v0.169.0：起こしておくトリガーを自動で入れる（6時間に1回だけ確かめる）
   cachePrime_();                      // 控えの印は、シートを読む前に取る
   const before = cacheStatsNow_();
   const settings = getSettings_();

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -9,6 +9,8 @@ var FILE_VERSION_ADMINACTIONS = '@file-version 0.168.0';   // このファイル
 //   画像の処理は全てこの端末の中で行う（外のサービスには送らない）。
 // ===========================================================================
 var SCAN = null;
+// @lazy-begin scan async:openScanner noop:closeScanner
+//   （v0.169.0：Cloudflare 版では、ここから @lazy-end までを別のファイルにして、スキャンを開いた時に読む。GAS 版はそのまま）
 var SCAN_SRC_MAX = 2400;        // 補正に使う元の画像の長辺（スマホのメモリに収める）
 var SCAN_OUT_MAX = 1800;        // 補正した後の長辺
 var SCAN_DETECT_W = 320;        // 用紙を探す時の幅（小さくして速く）
@@ -397,6 +399,7 @@ function scanFinish() {
   });
 }
 
+// @lazy-end scan
 /** JPEG（base64）の縦横 */
 function jpegSize(b64) {
   return new Promise(function (resolve, reject) {
@@ -518,7 +521,7 @@ function provisionalRecord(key, before, data) {
 var AUTO_REFRESH_MS = 5 * 60 * 1000, AUTO_AWAY_MS = 60 * 1000;
 function typingNow() { var a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); }
 function autoRefreshOk() {
-  return !!(S.D && S.ready && S.token && !refreshBusy && document.visibilityState === 'visible' && !$('modals').children.length && !typingNow() &&
+  return !!(S.D && S.ready && S.token && !S.preview && !refreshBusy && document.visibilityState === 'visible' && !$('modals').children.length && !typingNow() &&
     !Object.keys(S.sending || {}).length && (document.getElementById('busyLock') || { hidden: true }).hidden && !window.__noAutoRefresh);
 }
 function autoRefresh(force) {
@@ -2582,6 +2585,8 @@ document.addEventListener('submit', function (e) {
   var saved = '';
   try { saved = sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { saved = ''; }
   fillLoginForm();
+  // v0.169.0：「ログインしたまま」の端末なら、返事を待たずに前回の画面を出す（返事が来たら入れ替える）
+  if (/^[0-9a-f]{64}$/.test(saved) || rememberNow() || parseTicket(window.location.hash)) previewStart();
   if (/^[0-9a-f]{64}$/.test(saved)) {
     // セッションが切れていたら、call() の中で自動ログイン（覚えてあれば）かログイン画面に進む
     // URLの券を先に読んでから始める（読む前に終わってログイン画面になると、古い券が残るため）

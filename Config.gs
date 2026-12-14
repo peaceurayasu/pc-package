@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.168.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.168.0';
+const APP_VERSION = '0.169.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -15,21 +15,22 @@ const APP_VERSION = '0.168.0';
 //   ファイルを直したら、そのファイルの印と、ここの版を一緒に上げる（Config.gs は毎回差し替える）。
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
-  'Admin.html': '0.141.0',
-  'AdminActions.html': '0.168.0',
-  'AdminCore.html': '0.168.0',
-  'AdminCss.html': '0.166.0',
-  'AdminMobile.html': '0.166.0',
+  'Admin.html': '0.169.0',
+  'AdminActions.html': '0.169.0',
+  'AdminCore.html': '0.169.0',
+  'AdminCss.html': '0.169.0',
+  'AdminMobile.html': '0.169.0',
   'AdminModals.html': '0.168.0',
-  'AdminViews.html': '0.168.0',
-  'Alerts.gs': '0.165.0',
+  'AdminViews.html': '0.169.0',
+  'Alerts.gs': '0.169.0',
+  'Api.gs': '0.169.0',
   'Auth.gs': '0.138.0',
-  'Code.gs': '0.147.0',
-  'Config.gs': '0.168.0',
+  'Code.gs': '0.169.0',
+  'Config.gs': '0.169.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.164.0',
-  'Receiver.gs': '0.165.0',
+  'Receiver.gs': '0.169.0',
   'Records.gs': '0.154.0',
   'Scan.gs': '0.166.0',
   'Setup.gs': '0.163.0'
@@ -608,7 +609,9 @@ const FEED_TRIGGER_FUNCTION = 'runFeedCheck';     // RSS を確かめる（1時�
 // GAS を起こしておく（v0.21.0）。時間のトリガーで30分ごとに呼び、この時間帯だけ、控え（キャッシュ）を作っておく。
 // しばらく誰も使わないと、最初に開く人の時に控えが切れていて遅くなるため
 const WARM_TRIGGER_FUNCTION = 'runWarmUp';
-const WARM_EVERY_MINUTES = 30;
+const WARM_EVERY_MINUTES = 15;     // v0.169.0：30→15分（控えは1時間で切れる。サーバーも起きている時間を長く）
+const WARM_OFF_PROPERTY = 'WARM_OFF';        // メニューで「やめる」を選んだ印（自動では入れ直さない）
+const WARM_EVERY_PROPERTY = 'WARM_EVERY';    // 入れたトリガーの間隔（分）。WARM_EVERY_MINUTES と違えば、入れ直す
 const WARM_FROM_HOUR = 6;      // この時から
 const WARM_TO_HOUR = 21;       // この時の前まで（6〜20時台。v0.48.0 で広げた）
 const ALERT_MAIL_MAX_LINES = 60;

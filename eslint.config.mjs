@@ -49,7 +49,7 @@ const rules = {
 };
 
 export default [
-  { ignores: ['node_modules/**'] },
+  { ignores: ['node_modules/**', 'cloudflare/dist/**'] },
   ...files.map((f) => {
     const globals = {};
     for (const g of GAS_GLOBALS) globals[g] = 'readonly';

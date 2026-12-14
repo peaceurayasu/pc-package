@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.165.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -671,7 +671,7 @@ function removeDailyTrigger() {
 
 // ---------------------------------------------------------------------------
 // GAS を起こしておく（v0.21.0）
-//   時間のトリガーで30分ごとに呼ぶ。WARM_FROM_HOUR〜WARM_TO_HOUR の間だけ、画面に渡すデータの控え（キャッシュ）を作っておく。
+//   時間のトリガーで15分ごとに呼ぶ（v0.169.0：30分→15分。トリガーが無ければ、画面を開いた時に自動で入れる）。WARM_FROM_HOUR〜WARM_TO_HOUR の間だけ、画面に渡すデータの控え（キャッシュ）を作っておく。
 //   控えは1時間で切れるので、誰も使わない時間が続いた後でも、ログインがすぐ終わる（シートを読まずに済む）。
 //   それ以外の時間は、時刻を見てすぐ終わる（ほとんど時間を使わない）。
 // ---------------------------------------------------------------------------
@@ -706,12 +706,34 @@ function deleteWarmTriggers_() {
   return n;
 }
 
+/**
+ * v0.169.0：起こしておくトリガーが無ければ、自動で入れる（前はメニューから入れた時だけ動いていた）。
+ *   画面のデータを読む時に呼ぶ。毎回トリガーを数えると遅いので、6時間に1回だけ確かめる。
+ *   メニューの「起こしておくのをやめる」を選んだ後は、入れない。間隔が変わっていたら、入れ直す。
+ */
+function ensureWarmTriggerAuto_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('warmChk')) return;
+    cache.put('warmChk', '1', 21600);
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(WARM_OFF_PROPERTY) === '1') return;
+    const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === WARM_TRIGGER_FUNCTION; });
+    if (has && props.getProperty(WARM_EVERY_PROPERTY) === String(WARM_EVERY_MINUTES)) return;
+    deleteWarmTriggers_();
+    ScriptApp.newTrigger(WARM_TRIGGER_FUNCTION).timeBased().everyMinutes(WARM_EVERY_MINUTES).create();
+    props.setProperty(WARM_EVERY_PROPERTY, String(WARM_EVERY_MINUTES));
+  } catch (err) { console.warn('起こしておくトリガーを入れられませんでした: ' + err); }
+}
+
 /** メニュー：起こしておくのを設定する（設定し直すときも同じ） */
 function setupWarmTrigger() {
   const ui = SpreadsheetApp.getUi();
   if (!isSetupDone_()) { ui.alert('先に初期設定を実行してください。'); return; }
   deleteWarmTriggers_();
   ScriptApp.newTrigger(WARM_TRIGGER_FUNCTION).timeBased().everyMinutes(WARM_EVERY_MINUTES).create();
+  PropertiesService.getScriptProperties().deleteProperty(WARM_OFF_PROPERTY);
+  PropertiesService.getScriptProperties().setProperty(WARM_EVERY_PROPERTY, String(WARM_EVERY_MINUTES));
   try { warmUpCore_(); } catch (err) { console.warn('起こしておく処理でエラー: ' + err); }
   ui.alert('毎日 ' + WARM_FROM_HOUR + '時台〜' + (WARM_TO_HOUR - 1) + '時台のあいだ、' + WARM_EVERY_MINUTES + '分ごとに、画面のデータの控えを作っておくようにしました。\n\n' +
     'しばらく誰も使わなかった後でも、ログインが速くなります。時間を変えたい時は、Config.gs の WARM_FROM_HOUR／WARM_TO_HOUR。');
@@ -721,6 +743,7 @@ function setupWarmTrigger() {
 function removeWarmTrigger() {
   const ui = SpreadsheetApp.getUi();
   const n = deleteWarmTriggers_();
+  PropertiesService.getScriptProperties().setProperty(WARM_OFF_PROPERTY, '1');      // v0.169.0：自動で入れ直さない
   ui.alert(n ? '起こしておくのをやめました。' : '起こしておく設定は入っていません。');
 }
 

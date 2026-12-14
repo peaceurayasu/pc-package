@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.166.0"; }
+:root { --file-version: "@file-version 0.169.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -691,6 +691,10 @@ details.rest[open] > summary { margin-bottom: 10px; }
 #toast.err { background: var(--danger); }
 #saveChip { position: fixed; right: 16px; bottom: 24px; z-index: 85; display: flex; align-items: center; gap: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.15); padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; pointer-events: none; }
 #saveChip[hidden] { display: none; }
+/* v0.169.0：前回の画面を出している間の印 */
+#previewChip { position: fixed; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 86; display: flex; align-items: center; gap: 8px; background: var(--panel); color: var(--muted); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 6px 14px; border-radius: 999px; font-size: 12px; pointer-events: none; }
+#previewChip[hidden] { display: none; }
+#previewChip .blspin { width: 12px; height: 12px; border: 2px solid rgba(127,127,127,.3); border-top-color: var(--brand); border-radius: 50%; animation: blspin .8s linear infinite; }
 #saveChip.wait { background: #fff7e0; border-color: #e7c15a; color: #6b4e00; }
 #saveChip .blspin { width: 14px !important; height: 14px !important; border-width: 2px !important; }
 @media (max-width: 760px) { #saveChip { left: 50%; right: auto; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; } }
@@ -1010,8 +1014,9 @@ label.btn.scanfile { display: inline-flex; align-items: center; cursor: pointer;
   --brand: #1F4D3D; --brand-soft: #E6F2EA; --brand-ink: #ffffff;
   --ok: #3C8A5B; --ok-soft: #E6F2EA; --warn: #96631A; --warn-soft: #FBEFDC; --danger: #B23A2E; --danger-soft: #FBE7E3;
   --idle: #6B756D; --idle-soft: #EEECE3; --radius: 10px;
-  --font: "Inter", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
-  --serif: "Fraunces", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  /* v0.169.0：端末にある標準のフォントだけを使う（Google Fonts を読みに行かない＝開くのが速い） */
+  --font: system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+  --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
 }
 html { color-scheme: light; background: var(--bg); }
 body { -webkit-font-smoothing: antialiased; }

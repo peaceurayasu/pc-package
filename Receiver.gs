@@ -13,14 +13,16 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.165.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/** 収集ツールからの送信を受ける */
+/** 収集ツールからの送信を受ける（?api=1 の時は、管理画面の呼び出し） */
 function doPost(e) {
+  // v0.169.0：管理画面（Cloudflare Pages など）からの呼び出しは Api.gs へ
+  if (isAdminApiRequest_(e)) return jsonOutput_(adminApiCore_(e));
   let result;
   try {
     result = receiveCore_(e);
