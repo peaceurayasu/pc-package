@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.171.0"; }
+:root { --file-version: "@file-version 0.172.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1598,4 +1598,10 @@ ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column;
   html.dark .logo-preview, html.dark .ptile { background: #141a17; }
   html.dark a, html.dark .link { color: #7cc7a2; }
 }
+
+/* v0.172.0：キーボードの近道の一覧・検索の窓の「すぐやる」 */
+dl.keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; align-items: center; }
+dl.keys dt { margin: 0; text-align: right; }
+dl.keys dd { margin: 0; }
+.cmdk-item .kbd { margin-left: auto; }
 </style>

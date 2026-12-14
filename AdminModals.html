@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.171.1';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.172.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1761,7 +1761,8 @@ function previewRecord(key, rec) {
     '<div class="body"><dl class="pv">' + (rows || '<p class="empty">入力されている項目はありません。</p>') + '</dl>' + extra +
     (hasPhoto ? '<div class="photos"><div class="photos-head"><b>添付ファイル</b></div><div class="photo-grid"></div></div>' : '') +
     (rec['更新日時'] ? '<p class="note">最後の更新：' + esc(rec['更新日時']) + '</p>' : '') + '</div>' +
-    '<footer><span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button>' +
+    '<footer>' + (key === 'activity' && id && !rec._pending ? '<button type="button" class="btn" data-act="copyActReport" data-id="' + esc(id) + '" title="お客さんに送る報告の文を作って、コピーします（メール・LINE などに貼れます）">📋 報告文をコピー</button>' : '') +
+    '<span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button>' +
     (canEdit ? '<button type="button" class="btn primary" data-act="editNow" data-key="' + key + '" data-id="' + esc(id) + '">✏️ 編集</button>' : '') +
     '</footer></form>');
   var form = wrap.querySelector('form');

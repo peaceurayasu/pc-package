@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.171.1';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.172.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.171.1';
+const APP_VERSION = '0.172.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -16,17 +16,17 @@ const APP_VERSION = '0.171.1';
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
   'Admin.html': '0.171.0',
-  'AdminActions.html': '0.171.1',
+  'AdminActions.html': '0.172.0',
   'AdminCore.html': '0.170.0',
-  'AdminCss.html': '0.171.0',
+  'AdminCss.html': '0.172.0',
   'AdminMobile.html': '0.170.0',
-  'AdminModals.html': '0.171.1',
+  'AdminModals.html': '0.172.0',
   'AdminViews.html': '0.170.0',
   'Alerts.gs': '0.169.0',
   'Api.gs': '0.169.0',
   'Auth.gs': '0.138.0',
-  'Code.gs': '0.171.1',
-  'Config.gs': '0.171.1',
+  'Code.gs': '0.172.0',
+  'Config.gs': '0.172.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.164.0',
@@ -427,7 +427,7 @@ const OPTION_DEFAULTS = {
   'ライセンス製品': ['Microsoft 365 Business Basic', 'Microsoft 365 Business Standard', 'Microsoft 365 Apps for business', 'Microsoft Office Home & Business', 'Windows 11 Pro', 'Adobe Acrobat', 'ESET', 'Google Workspace', 'その他'],
   '受付方法': ['電話', 'メール', '訪問時', 'その他'],
   '対応種別': ['訪問', 'リモート', '電話', 'あいさつ'],
-  'インシデント種別': ['設定依頼', '障害', '相談', 'その他'],
+  'インシデント種別': ['設定依頼', '障害', 'ソフト対応', '相談', 'その他'],      // v0.172.0：「ソフト対応」を足した
   '修理種別': ['修理', '設定', 'データ復旧'],
   '保守種別': ['定期保守', 'スポット保守', 'その他'],
   '地域': [],
@@ -1008,6 +1008,37 @@ const WINDOWS_TIPS_NEW = [
   ['Windows セキュリティ', 'スタートで「Windows セキュリティ」を開くと、ウイルス対策やファイアウォールの状態を一目で確かめられます。'],
   ['二段階認証', 'Microsoft アカウントやメールは、二段階認証をオンに。パスワードが漏れても守れます。']
 ];
+
+/**
+ * 後の版で足した選択肢（v0.172.0）。すでに運用中のシートには入っていないので、ログインの時に1回だけ足す。
+ * 同じ値がもうあれば何もしない。足したあとにスタッフが「使わない」にしたり消したりしても、もう戻さない。
+ */
+const OPTION_SYNC_PROPERTY = 'OPTION_SYNC';
+const OPTION_SYNC_KEY = 'opt-2026-12';
+const OPTION_ADDITIONS = [
+  ['インシデント種別', 'ソフト対応', 'その他']      // [区分, 値, この値の前に入れる（無ければ最後）]
+];
+function syncNewOptions_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(OPTION_SYNC_PROPERTY) === OPTION_SYNC_KEY) return 0;
+  const added = withLock_(function () {
+    const rows = readTable_(SHEET_OPTIONS).rows;
+    let n = 0;
+    OPTION_ADDITIONS.forEach(function (a) {
+      const mine = rows.filter(function (r) { return String(r['区分']).trim() === a[0]; });
+      if (!mine.length) return;      // 区分そのものが無い時は、初期設定が最初の値（ここの値も入っている）を入れる
+      if (mine.some(function (r) { return String(r['値']).trim() === a[1]; })) return;
+      const before = mine.filter(function (r) { return String(r['値']).trim() === a[2]; })[0];
+      const max = mine.reduce(function (m, r) { return Math.max(m, Number(r['表示順']) || 0); }, 0);
+      const order = before && Number(before['表示順']) ? Number(before['表示順']) - 5 : max + 10;
+      appendRecord_(SHEET_OPTIONS, { '区分': a[0], '値': a[1], '表示順': order, '有効': YES });
+      n++;
+    });
+    return n;
+  });
+  props.setProperty(OPTION_SYNC_PROPERTY, OPTION_SYNC_KEY);
+  return added;
+}
 
 /** 新しい Tips を、シートへ1回だけ足す。足した件数を返す */
 function syncNewTips_() {

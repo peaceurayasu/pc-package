@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.171.1';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.172.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -2711,7 +2711,7 @@ function cmdkItems(text) {
 var CMDK_ICON = { '顧客': '🏢', '機器': '💻', '対応': '🛠', '修理': '🔧', 'ライセンス': '🔑' };
 function cmdkListHtml(text) {
   var items = cmdkItems(text);
-  if (!String(text || '').trim()) return '<p class="note cmdk-empty">顧客名・利用者・シリアル・対応の内容などで探せます。<br>↑↓ で選んで Enter で開く。</p>';
+  if (!String(text || '').trim()) return cmdkHomeHtml();      // v0.172.0：最近開いた顧客・すぐやる操作
   if (!items.length) return '<p class="note cmdk-empty">見つかりませんでした。' + (!S.all ? '（対応・修理などは、読み込みが終わると探せます）' : '') + '</p>';
   var last = '';
   return items.map(function (it, i) {
@@ -2750,10 +2750,10 @@ ACT.openSearch = function () {
   list.addEventListener('click', function (e) {
     var b = e.target.closest('[data-cmdk]');
     if (!b) return;
-    var parts = b.dataset.cmdk.split(':'), id = b.dataset.id;
+    var parts = b.dataset.cmdk.split(':'), id = b.dataset.id, rkey = b.dataset.key;
     closeModal(wrap.firstChild);
     var fn = ACT[parts[0]];
-    if (fn) fn({ dataset: { id: id }, closest: function () { return null; } }, parts[1]);
+    if (fn) fn({ dataset: { id: id, key: rkey }, closest: function () { return null; } }, parts[1]);
   });
   // 前に読んだデータが届いたら、出し直す
   var timer = setInterval(function () { if (!wrap.isConnected) { clearInterval(timer); return; } if (input.value.trim()) { var keep = list.scrollTop; draw(); list.scrollTop = keep; } }, 2500);
@@ -2894,6 +2894,82 @@ if (window.CF_BUILD_VERSION && 'serviceWorker' in navigator && location.protocol
   window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () { /* 使えなくても、ふつうに動く */ }); });
 }
 installButtons();
+
+// ===========================================================================
+// v0.172.0：報告文のコピー・最近の顧客とすぐやる操作（検索の窓）・キーボードの近道
+// ===========================================================================
+// ---- 報告文をコピー：対応の記録から、お客さんに送る文（メール・LINE・チャット用）を作ってコピーする
+function actReportText(a) {
+  var D = S.D, lines = [];
+  var dev = a['機器ID'] ? devLabel(a['機器ID']) : '';
+  var who = D.settings && D.settings['自社名'] ? D.settings['自社名'] : '';
+  lines.push(custName(a['顧客ID']) + ' 様');
+  lines.push('');
+  lines.push('いつもお世話になっております。' + (who ? who + 'です。' : ''));
+  lines.push('下記のとおり対応しましたので、ご報告します。');
+  lines.push('');
+  lines.push('■ 日付：' + (String(a['開始日時'] || '').slice(0, 10) || a['受付日'] || ''));
+  if (a['タイトル']) lines.push('■ 件名：' + a['タイトル']);
+  if (a['現場名']) lines.push('■ 場所：' + a['現場名']);
+  if (dev) lines.push('■ 機器：' + dev);
+  if (a['対応種別']) lines.push('■ 対応：' + a['対応種別'] + (a['インシデント種別'] ? '（' + a['インシデント種別'] + '）' : ''));
+  if (a['ステータス']) lines.push('■ 状況：' + a['ステータス']);
+  lines.push('');
+  lines.push('■ 内容');
+  lines.push(String(a['内容'] || '').trim());
+  lines.push('');
+  lines.push('ご不明な点がございましたら、お気軽にご連絡ください。');
+  if (a['受付スタッフ']) lines.push('（担当：' + a['受付スタッフ'] + '）');
+  return lines.join('\n');
+}
+ACT.copyActReport = function (el) {
+  var a = findRecord('activity', el.dataset.id);
+  if (!a) { toast('対応の記録が見つかりません', true); return; }
+  copyText(actReportText(a));
+};
+
+// ---- 最近の顧客（この端末で最近開いた・選んだ顧客。前からある「最近の顧客」と同じ並び）。検索の窓を開いた時、何も打たなくても出す
+(function () {
+  var orig = ACT.openCustomer;
+  ACT.openCustomer = function (el) { if (el && el.dataset && el.dataset.id) noteRecentCust(el.dataset.id); return orig.apply(this, arguments); };
+})();
+var CMDK_QUICK = [['activity', '🛠', '対応を記録する', 'N'], ['repair', '🔧', '修理を受け付ける', 'R'], ['customer', '🏢', '顧客を追加する', '']];
+function cmdkHomeHtml() {
+  var ids = recentCustomerList(5);
+  var html = '';
+  if (ids.length) {
+    html += '<div class="cmdk-cap">🕘 最近の顧客</div>' + ids.map(function (c, i) {
+      return '<button type="button" class="cmdk-item' + (i === 0 ? ' sel' : '') + '" data-cmdk="openCustomer" data-id="' + esc(c['顧客ID']) + '"><b>' + esc(c['顧客名']) + '</b><span>' + esc(c['ふりがな'] || '') + '</span></button>';
+    }).join('');
+  }
+  var canAdd = S.D && S.D.schema;
+  html += '<div class="cmdk-cap">⚡ すぐやる</div>' + CMDK_QUICK.filter(function (q) { return canAdd && S.D.schema[q[0]]; }).map(function (q, i) {
+    return '<button type="button" class="cmdk-item' + (!ids.length && i === 0 ? ' sel' : '') + '" data-cmdk="newRecord" data-key="' + q[0] + '"><b>' + q[1] + ' ' + esc(q[2]) + '</b>' + (q[3] ? '<kbd class="kbd">' + q[3] + '</kbd>' : '') + '</button>';
+  }).join('');
+  return html + '<p class="note cmdk-empty">顧客名・利用者・シリアル・対応の内容などで探せます。↑↓ で選んで Enter。</p>';
+}
+
+// ---- キーボードの近道（パソコン）：文字の欄の外で、N＝対応を記録・R＝修理を受け付け・/＝探す・?＝近道の一覧
+var SHORTCUTS = [['Ctrl + K', 'どこからでも探す'], ['/', 'どこからでも探す'], ['N', '対応を記録する'], ['R', '修理を受け付ける'], ['?', 'この一覧'],
+  ['Enter', '（入力の窓で）次の欄へ'], ['Ctrl + Enter', '（入力の窓で）保存'], ['Esc', '窓を閉じる']];
+ACT.showShortcuts = function () {
+  openModal('<header><h2>⌨️ キーボードの近道</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+    '<div class="body"><dl class="keys">' + SHORTCUTS.map(function (k) { return '<dt><kbd class="kbd">' + esc(k[0]) + '</kbd></dt><dd>' + esc(k[1]) + '</dd>'; }).join('') + '</dl>' +
+    '<p class="note">文字を入れている時は、N・R・/・? は普通の文字として入ります。</p></div>', true, true);
+};
+function typingIn(t) {
+  return !!(t && t.closest && (t.isContentEditable || t.closest('input, textarea, select, [contenteditable="true"]')));
+}
+document.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+  if (!S.D || !S.ready || S.preview || typingIn(e.target)) return;
+  if ($('modals').children.length || !$('blocker').hidden) return;
+  var k = e.key;
+  if (k === '/') { e.preventDefault(); ACT.openSearch(); }
+  else if (k === '?') { e.preventDefault(); ACT.showShortcuts(); }
+  else if ((k === 'n' || k === 'N') && S.D.schema.activity) { e.preventDefault(); ACT.newRecord({ dataset: { key: 'activity' } }); }
+  else if ((k === 'r' || k === 'R') && S.D.schema.repair) { e.preventDefault(); ACT.newRecord({ dataset: { key: 'repair' } }); }
+});
 
 // ===========================================================================
 // 起動
