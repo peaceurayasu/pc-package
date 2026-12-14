@@ -2,14 +2,14 @@
 'use strict';
 // v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
 var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
-var FILE_VERSION_ADMINCORE = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
 var S = {
   token: '', D: null, view: 'customers', customerId: '', sub: 'devices',
   homeQ: '', recent: [], savedAt: {}, restAsked: 0, sending: {},
-  ready: false, all: false, have: {}, asked: {}, epoch: 0, failFor: '', restFailed: false, renderPending: false, timing: {}, per: {}, actRange: {},
+  ready: false, all: false, have: {}, asked: {}, epoch: 0, failFor: '', restFailed: false, renderPending: false, timing: {}, per: {}, actRange: {}, actMore: {},
   setOpen: {}, q: {}, sort: {}, creds: null, custActs: {}, staff: null, optCat: '',
   alerts: [], alertsStale: false, alertsLoading: false,
   audit: null, files: null, report: null, reportMonth: '', reportNote: '',
@@ -47,7 +47,7 @@ function rememberSet(secret) {
 function resetState() {
   previewEnd(false);
   S.token = ''; S.D = null; S.view = 'customers'; S.customerId = ''; S.sub = 'devices';
-  S.ready = false; S.all = false; S.have = {}; S.asked = {}; S.epoch++; S.failFor = ''; S.restFailed = false; S.renderPending = false; S.timing = {}; S.per = {}; S.actRange = {};
+  S.ready = false; S.all = false; S.have = {}; S.asked = {}; S.epoch++; S.failFor = ''; S.restFailed = false; S.renderPending = false; S.timing = {}; S.per = {}; S.actRange = {}; S.actMore = {};
   S.q = {}; S.sort = {}; S.creds = null; S.custActs = {}; S.staff = null; S.release = undefined; S.releaseLoading = false; S.optCat = '';
   S.alerts = []; S.alertsStale = false; S.alertsLoading = false;
   S.audit = null; S.files = null; S.report = null; S.reportMonth = ''; S.reportNote = '';

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -795,7 +795,7 @@ var ACT = {
       return call('getBootstrap', { part: 'core', fresh: true }).then(function (core) {
         // 待っている間にログアウトした・ログインし直した時は、何もしない
         if (!S.D || S.token !== token) return null;
-        S.cal = null; S.custActs = {}; S.actRange = {}; S.creds = null; S.staff = null; S.release = undefined; S.audit = null; S.files = null; S.report = null;
+        S.cal = null; S.custActs = {}; S.actRange = {}; S.actMore = {}; S.creds = null; S.staff = null; S.release = undefined; S.audit = null; S.files = null; S.report = null;
         Object.keys(REST_EMPTY).forEach(function (k) { core[k] = Array.isArray(REST_EMPTY[k]) ? [] : REST_EMPTY[k] && typeof REST_EMPTY[k] === 'object' ? {} : REST_EMPTY[k]; });
         S.D = core;
         S.loadedAt = Date.now();
@@ -831,6 +831,7 @@ var ACT = {
   printYear: function () {
     var c = IDX.cust[S.customerId], box = $('yearBox');
     if (!c || !box) return;
+    if (actMoreOf('c:' + c['顧客ID'])) { toast('古い対応履歴を読み込んでいます。読み終わってから、もう一度押してください。', true); return; }
     // v0.124.0：ブラウザが付ける上下の文字（日付・ページ名・URL）を出さない。PDFの名前は「年間ご報告書_顧客名」
     printHtml(yearReportHtml(c, custActsFor(c['顧客ID']), S.D.repairs.filter(function (r) { return r['顧客ID'] === c['顧客ID']; }), S.D.maintenances.filter(function (m) { return m['顧客ID'] === c['顧客ID']; })),
       { bare: true, title: '年間ご報告書_' + c['顧客名'] + '_' + S.D.today.replace(/-/g, '') });
@@ -1733,8 +1734,11 @@ var ACT = {
     if (file.size > S.D.attachMaxBytes) { toast('ファイルが大きすぎます。' + Math.floor(S.D.attachMaxBytes / 1024 / 1024) + 'MBまでにしてください。', true); return; }
     var customerId = S.customerId;
     el.disabled = true;
-    readFileBase64(file).then(function (base64) {
-      return call('uploadAttachment', { customerId: customerId, name: file.name, mimeType: file.type, base64: base64, visible: false });
+    // v0.175.0：大きい写真（JPEG・WebP）は、小さくしてから送る
+    var big = (file.type === 'image/jpeg' || file.type === 'image/webp') && file.size > PHOTO_TARGET_BYTES;
+    (big ? shrinkPhoto(file).then(function (p) { return { name: file.name.replace(/\.[^.]+$/, '') + '.jpg', mimeType: 'image/jpeg', base64: p.base64 }; })
+      : readFileBase64(file).then(function (base64) { return { name: file.name, mimeType: file.type, base64: base64 }; })).then(function (f) {
+      return call('uploadAttachment', { customerId: customerId, name: f.name, mimeType: f.mimeType, base64: f.base64, visible: false });
     }).then(function (r) {
       if (S.files && S.files.customerId === customerId) S.files.list.unshift(r.attachment);
       toast('添付しました');
@@ -2076,7 +2080,7 @@ var ACT = {
       call(DELETE_FN[key], { id: id }).then(function (r) {
         if (!S.D) return;
         if (key === 'activity') {
-          S.actRange = {};
+          S.actRange = {}; actMoreDrop('r:');
           (r.clearedRepairIds || []).forEach(function (rid) { var rep = findRecord('repair', rid); if (rep) rep['元の対応ID'] = ''; });
         }
         S.alertsStale = true;

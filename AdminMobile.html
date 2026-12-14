@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -1002,7 +1002,7 @@ VIEWS.customer = function () {
     body = '<h2><span class="grow">機器</span>' + addBtn('device', '機器を追加') + '</h2>' + healthSummaryHtml(devs.filter(function (d) { return d['状況'] !== '廃棄'; }), 'cdev.health') +
       tableHtml('cDevs', [COL.devUser, COL.devModel, COL.devKind, COL.devHealth, COL.devSerial, COL.devPlace, COL.devWarranty, COL.devUpd, COL.devState], devs.filter(function (d) { return healthMatch(d, cHealth); }).sort(byDevStamp), { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: cHealth ? 'この段階の機器はありません。' : '機器はまだ登録されていません。' });
   } else if (S.sub === 'activities') {
-    body = '<h2><span class="grow">対応</span>' + addBtn('activity', '対応を記録') + '</h2>' + custWorkLineHtml(acts) +
+    body = '<h2><span class="grow">対応</span>' + addBtn('activity', '対応を記録') + '</h2>' + custWorkLineHtml(acts) + actMoreNote('c:' + id) +
       tableHtml('cActs', [COL.actDate, COL.actKind, COL.actBody, COL.actStatus, COL.actStaff], acts, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; }, empty: '対応履歴はまだありません。' });
   } else if (S.sub === 'repairs') {
     body = '<h2><span class="grow">修理</span>' + addBtn('repair', '修理を受け付け') + '</h2>' +
@@ -1122,7 +1122,7 @@ function yearHtml(c, acts, reps, mnts, opt) {
   var devs = S.D.devices.filter(function (d) { return d['顧客ID'] === c['顧客ID'] && d['状況'] === '使用中'; }).length;
   var maintMonths = maintRow[1].filter(function (v) { return v > 0; }).length;
   var head = '<p class="ynote">' + esc(months[0].replace('-', '年') + '月〜' + months[11].replace('-', '年') + '月') + '　使用中の機器 ' + devs + '台' + (opt.report ? '' : '　定期保守を実施した月：12か月のうち ' + maintMonths + 'か月') +
-    (S.D.activityTotal > S.D.activities.length && !S.custActs[c['顧客ID']] ? '　<span class="note">（対応履歴を全て読み込み中…）</span>' : '') + '</p>';
+    (S.D.activityTotal > S.D.activities.length && (!S.custActs[c['顧客ID']] || actMoreOf('c:' + c['顧客ID'])) ? '　<span class="note">（対応履歴を全て読み込み中…）</span>' : '') + '</p>';
   var table = '<div class="tablewrap"><table class="ytbl"><thead><tr><th></th>' + months.map(function (k) { return '<th>' + (+k.slice(5)) + '月' + (k.slice(5) === '01' || k === months[0] ? '<small>' + k.slice(0, 4) + '</small>' : '') + '</th>'; }).join('') + '<th>合計</th></tr></thead><tbody>' +
     rows.map(function (r) {
       return '<tr class="' + r[2] + '"><th>' + r[0] + '</th>' + r[1].map(function (v) {
@@ -1392,12 +1392,45 @@ function yearReportHtml(c, acts, reps, mnts) {
   html += '<footer class="yr-foot">今後とも、どうぞよろしくお願いいたします。' + (D.settings['自社名'] ? '　' + esc(D.settings['自社名']) : '') + '</footer></div>';
   return html;
 }
+// v0.175.0：対応履歴は、サーバーから区切って（新しい順に ACT_PAGE 件ずつ）読む。最初のぶんで画面を出し、残りは後ろで続けて読む
+var ACT_PAGE = 300;
+/** 読み足している途中の印を消す（prefix で始まるものだけ）。消すと、読み足しは止まる */
+function actMoreDrop(prefix) { Object.keys(S.actMore || {}).forEach(function (k) { if (!prefix || k.indexOf(prefix) === 0) delete S.actMore[k]; }); }
+/** 読み足している途中なら {loaded,total}。読み終わっていれば null */
+function actMoreOf(tag) { var j = S.actMore && S.actMore[tag]; return j && j.total ? j : null; }
+function actMoreNote(tag) {
+  var j = actMoreOf(tag);
+  return j ? '<p class="note actmore">⏳ 古い対応履歴を読み込んでいます（' + j.loaded + ' / ' + j.total + '件）。集計は読み終わると確定します。</p>' : '';
+}
+/** params で listActivities を区切って読む。読むたびに onPage(list, done)。途中で印を消されたら止まる */
+function pagedActivities(params, tag, onPage) {
+  var job = { loaded: 0, total: 0 }, list = [], tok = S.token;
+  S.actMore[tag] = job;
+  var step = function (offset) {
+    var p = {}; Object.keys(params).forEach(function (k) { p[k] = params[k]; });
+    p.limit = ACT_PAGE; p.offset = offset;
+    return call('listActivities', p, offset > 0).then(function (r) {
+      if (!S.D || S.token !== tok || S.actMore[tag] !== job) return;
+      var seen = {};
+      list.forEach(function (a) { seen[a['対応ID']] = 1; });
+      r.activities.forEach(function (a) { if (!seen[a['対応ID']]) { seen[a['対応ID']] = 1; list.push(a); } });
+      // 前の版の GAS は区切らずに全部返す（next が無い）。その時は1回で終わり
+      var more = typeof r.next === 'number' && r.activities.length > 0;
+      if (more) { job.loaded = list.length; job.total = r.total || 0; } else delete S.actMore[tag];
+      onPage(list, !more);
+      if (more) return step(r.next);
+    });
+  };
+  return step(0).catch(function (e) { if (S.actMore[tag] === job) delete S.actMore[tag]; throw e; });
+}
 function loadCustomerActivities() {
   var id = S.customerId;
-  if (S.D.activityTotal <= S.D.activities.length || S.custActs[id]) return;
-  call('listActivities', { customerId: id }).then(function (r) {
-    S.custActs[id] = r.activities;
-    if (S.view === 'customer' && S.customerId === id) render();
+  if (S.D.activityTotal <= S.D.activities.length || S.custActs[id] || S.actMore['c:' + id]) return;
+  var first = true;
+  pagedActivities({ customerId: id }, 'c:' + id, function (list) {
+    S.custActs[id] = list;
+    if (S.view === 'customer' && S.customerId === id) { if (first) render(); else softRender(); }
+    first = false;
   }).catch(failToast);
 }
 
@@ -1545,10 +1578,10 @@ function loadActivityRange() {
   var r = perRange('act'), key = r.from + '~' + r.to;
   if (r.mode === 'all' || actRows(r) || S.actRange[key] === 'loading') return;
   S.actRange[key] = 'loading';
-  call('listActivities', { from: r.from, to: r.to }).then(function (res) {
-    S.actRange[key] = res.activities;
+  pagedActivities({ from: r.from, to: r.to }, 'r:' + key, function (list) {
+    S.actRange[key] = list;
     if (S.view === 'activities' && !$('modals').children.length) render();
-  }).catch(function (e) { delete S.actRange[key]; failToast(e); });
+  }).catch(function (e) { if (S.actRange[key] === 'loading') delete S.actRange[key]; failToast(e); });
 }
 /** v0.173.0：長く止まっている対応（完了していない・受付から設定の日数以上）。日数が0なら数えない */
 function actAge(a) { return a['受付日'] ? Math.round((ymdUtc(S.D.today) - ymdUtc(a['受付日'])) / 86400000) : null; }
@@ -1733,7 +1766,8 @@ VIEWS.activities = function () {
 LISTS.activities = function () {
   var f = actFiltered();
   if (!f) return '<p class="empty" id="actRangeLoading">この期間の対応履歴を読み込んでいます…</p>';
-  return actReportHtml(f);
+  var r = perRange('act');
+  return actMoreNote('r:' + r.from + '~' + r.to) + actReportHtml(f);
 };
 
 // ---- 修理履歴（進行中の持ち越し、期間内の受付・完了、月ごとの推移） ----
@@ -2206,6 +2240,10 @@ function loadAudit(limit) {
   call('getAuditLog', { limit: limit }).then(function (r) { S.audit = { logs: r.logs, total: r.total }; refreshList(); }).catch(failToast);
 }
 
+/** 画面を作り直しても、スクロールの位置をそのままにする */
+function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
+// @lazy-begin settings view:settings async:filterSettings
+//   （v0.175.0：Cloudflare 版では、設定の画面を開いた時に読む。GAS 版はそのまま）
 // ---- 設定（管理者） ----
 var SETTING_FIELDS = [
   ['自社名', 'text', '画面の見出しと、お客様ページに出す社名'],
@@ -2353,8 +2391,6 @@ function filterSettings(word) {
   document.querySelectorAll('.setfind-group').forEach(function (g) { g.hidden = !!w && !g.querySelector('.setfind-item:not([hidden])'); });
   var none = $('setFindNone'); if (none) none.hidden = !w || any;
 }
-/** 画面を作り直しても、スクロールの位置をそのままにする */
-function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
 /** 選択肢の区分ごとの説明（設定の「選択肢」に出す） */
 var OPTION_HINT = {
   '地域': 'ミーティングの並び順にも使います。',
@@ -2409,6 +2445,7 @@ function logoSetHtml() {
     (logo ? '<button type="button" class="btn" data-act="removeLogo">ロゴを外す</button>' : '') + '</div>' +
     '<p class="note">ログイン画面・上の帯・お客様ページ・印刷に出ます。</p></div>';
 }
+// @lazy-end settings
 // ---- 収集ツールの配布（v0.15.0） ----
 function loadRelease() {
   S.releaseLoading = true;

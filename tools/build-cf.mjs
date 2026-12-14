@@ -56,6 +56,13 @@ function cutLazy(code, file) {
     const stubs = spec.trim().split(/\s+/).filter(Boolean).map((s) => {
       const [kind, fn] = s.split(':');
       if (!/^\w+$/.test(fn || '')) throw new Error(file + ' の @lazy-begin ' + name + ' の書き方が正しくありません: ' + s);
+      // v0.175.0：画面（VIEWS.名前）。読み込むまでは「読み込んでいます」を出し、読めたら描き直す
+      if (kind === 'view') {
+        return 'VIEWS.' + fn + ' = function () { var me = VIEWS.' + fn + '; lazyLoad(' + JSON.stringify(name) + ').then(function () {' +
+          ' if (VIEWS.' + fn + ' === me) throw new Error("lazy"); if (S.view === ' + JSON.stringify(fn) + ') softRender(); }).catch(function () {' +
+          " toast('部品を読み込めませんでした。電波を確かめて、もう一度開いてください。', true); });" +
+          " return '<p class=\"empty\">読み込んでいます…</p>'; };";
+      }
       if (kind === 'noop') return 'function ' + fn + '() {}';
       if (kind === 'async') {
         return 'function ' + fn + '() { var a = arguments, me = ' + fn + '; lazyLoad(' + JSON.stringify(name) + ').then(function () {' +

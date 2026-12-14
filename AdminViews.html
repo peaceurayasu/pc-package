@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.173.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -892,6 +892,8 @@ function homeRecentHtml() {
 var MTG_STALE_DAYS = 7, MTG_AHEAD_DAYS = 14;
 function mtgState() { S.mtg = S.mtg || { off: -1, memos: {}, monthly: null }; return S.mtg; }
 
+// @lazy-begin meeting view:meeting async:loadMtgCal
+//   （v0.175.0：Cloudflare 版では、ミーティングの画面を開いた時に読む。GAS 版はそのまま）
 // ---- v0.24.0：月初の「先月のまとめ」・前回決まったこと（困りごとは v0.26.0 で廃止、代わりに健康チェック） ----
 var MTG_MEMO_RE = /^【ミーティング (\d{4}-\d{2}-\d{2})〜(\d{4}-\d{2}-\d{2})】\n?/;
 /** 会議をする週（表示中の週の次の週）の月曜 */
@@ -1228,4 +1230,5 @@ VIEWS.meeting = function () {
     soonHtml + mtgLastDecisionsHtml(w) + memoHtml + '</div>';
 };
 
+// @lazy-end meeting
 </script>

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.172.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -2356,7 +2356,7 @@ function submitRecordForm(form, next) {
       (S.D.licenses || []).forEach(function (l) { if (String(l['備考'] || '').indexOf('[Office切替:' + devId + ']') !== -1 && l['顧客ID'] === fromCust) { moved.push(l); l['顧客ID'] = toCust; } });      // v0.146.0
       Object.keys(data).forEach(function (k) { if (k !== 'lockCustomer') origDev[k] = data[k]; });
       origDev['顧客ID'] = toCust;
-      if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; }
+      if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; delete S.actMore['c:' + fromCust]; delete S.actMore['c:' + toCust]; }
       var mov = form.closest('.overlay'); if (mov) mov._noDraft = true;
       var movDraft = form._draftId || '';
       noteRecentCust(toCust);
@@ -2474,7 +2474,7 @@ function submitRecordForm(form, next) {
     if (r.cred && S.creds && S.creds.customerId === r.cred['顧客ID']) { upsert(S.creds.list, '認証ID', r.cred); delete S.creds.shown[r.cred['認証ID']]; }
     if (!before) takeOut(prov[idField]);
     putIn(r.record);
-    if (key === 'activity') S.actRange = {};
+    if (key === 'activity') { S.actRange = {}; actMoreDrop('r:'); }
     reindex();
     S.alertsStale = true;
     var officeNote = applyOfficeLicense(r);
@@ -2711,11 +2711,21 @@ function onPhotoFiles(input) {
   input.value = '';
   addPhotoFiles(form, box, files);
 }
+/** 写真として小さくして付けるファイルか（JPEG・WebP・iPhone の HEIC は全部。PNG は大きい時だけ。小さい PNG は画面の写しが多いので、そのまま） */
+function attachAsPhoto(file) {
+  var t = String(file.type || '').toLowerCase(), n = String(file.name || '').toLowerCase();
+  if (t === 'image/jpeg' || t === 'image/webp' || t === 'image/heic' || t === 'image/heif' || /\.(heic|heif)$/.test(n)) return true;
+  return t === 'image/png' && file.size > PHOTO_TARGET_BYTES;
+}
 /** ファイルを選んだとき（社内メモ。PDF・Excel・Word など） */
 function onAttachFiles(input) {
   var form = input.form, box = input.closest('.photos');
   var files = Array.prototype.slice.call(input.files || []);
   input.value = '';
+  // v0.175.0：「ファイルを付ける」で選んだ写真も、小さくしてから送る（スマホの写真がそのまま数MBで送られていた）
+  var photos = files.filter(attachAsPhoto);
+  if (photos.length) addPhotoFiles(form, box, photos);
+  files = files.filter(function (f) { return !attachAsPhoto(f); });
   files.forEach(function (file) {
     var dot = file.name.lastIndexOf('.'), ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';
     if (S.D.attachExtensions.indexOf(ext) === -1) { toast('「' + file.name + '」は添付できない種類です。使えるのは ' + S.D.attachExtensions.join('・') + ' です。', true); return; }
@@ -2968,7 +2978,7 @@ function applyMovedDevice(fromCust, toCust, r) {
   setCust(S.D.activities, '対応ID', m.activities);
   setCust(S.D.repairs, '修理ID', m.repairs);
   setCust(S.D.maintenances, '実施ID', m.maintenances);
-  if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; }
+  if (S.custActs) { delete S.custActs[fromCust]; delete S.custActs[toCust]; delete S.actMore['c:' + fromCust]; delete S.actMore['c:' + toCust]; }
   if (r.allocIds && r.allocIds.length && S.D.allocations) {
     var gone = {}; r.allocIds.forEach(function (x) { gone[x] = true; });
     S.D.allocations = S.D.allocations.filter(function (a) { return !gone[a['割当ID']]; });

@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.175.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -571,6 +571,13 @@ function listActivities(params) {
       if (to && d > to) return false;
       return true;
     });
-    return { activities: sortActivities_(rows).map(function (r) { return publicRecord_(r); }) };
+    // v0.175.0：区切って返す（limit を渡した時だけ。新しい順に offset 件目から limit 件。next は次に渡す offset、最後なら null）
+    const sorted = sortActivities_(rows);
+    const limit = Math.floor(Number(p.limit) || 0);
+    if (limit <= 0) return { activities: sorted.map(function (r) { return publicRecord_(r); }), total: sorted.length, next: null };
+    const offset = Math.max(0, Math.floor(Number(p.offset) || 0));
+    const size = Math.min(Math.max(limit, 50), 2000);
+    const page = sorted.slice(offset, offset + size);
+    return { activities: page.map(function (r) { return publicRecord_(r); }), total: sorted.length, next: offset + size < sorted.length ? offset + size : null };
   });
 }
