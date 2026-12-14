@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.167.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1699,6 +1699,27 @@ function diagBoxInner(id) {
   }
   return '<span class="note">' + (S.have.diag ? '収集ツールからの情報は、まだ届いていません。' : S.restFailed ? '収集ツールの情報を読み込めませんでした。' : '収集ツールの情報を読み込んでいます…') + '</span>';
 }
+/**
+ * v0.168.0：対応の窓の「修理へ移行」の行。この対応から作った修理があれば、その番号も出す（押すと開く）
+ */
+function actRepairRowHtml(actId) {
+  var made = (S.D.repairs || []).filter(function (r) { return r['元の対応ID'] === actId && !r._pending; });
+  return '<div class="row actrep"><button type="button" class="btn small" data-act="repairFromAct" data-id="' + esc(actId) + '">🔧 修理へ移行</button>' +
+    (made.length ? '<span class="note">この対応から作った修理：' + made.map(function (r) {
+      return '<button type="button" class="link" data-act="editRecord:repair" data-id="' + esc(r['修理ID']) + '">' + esc(r['修理ID']) + '（' + esc(r['ステータス'] || '') + '）</button>';
+    }).join('・') + '</span>' : '') + '</div>';
+}
+/** 対応の内容から、修理の受付の窓に入れる値（v0.168.0） */
+function repairPresetFromAct(a) {
+  var d = a['機器ID'] ? IDX.dev[a['機器ID']] : null;
+  var title = String(a['タイトル'] || '').trim() || String(a['内容'] || '').split(/\n/)[0].trim();
+  var p = {
+    '顧客ID': a['顧客ID'] || '', '機器ID': a['機器ID'] || '', '件名': title.slice(0, 100), '内容': String(a['内容'] || '').slice(0, 5000),
+    '元の対応ID': a['対応ID'], '先方担当者': a['先方担当者'] || '', lockCustomer: true
+  };
+  if (d) { p['型番'] = d['機種名'] || ''; p['シリアル'] = d['シリアル'] || ''; }
+  return p;
+}
 /** 記録をクリックした時に出す、読むだけの画面（v0.48.0）。直す時は「編集」を押す */
 function previewRecord(key, rec) {
   var schema = S.D.schema[key];
@@ -1722,6 +1743,7 @@ function previewRecord(key, rec) {
   var extra = '';
   if (key === 'device') extra = makerBoxHtml(rec['メーカー']) + '<div class="box" id="diagBox">' + diagBoxInner(id) + '</div>';
   if (key === 'repair') extra = makerBoxHtml(repairMaker(rec));
+  if (key === 'activity' && id && !rec._pending) extra = actRepairRowHtml(id);      // v0.168.0：修理へ移行
   var hasPhoto = PHOTO_LABEL[key] && S.D.photoKinds.indexOf(key) !== -1;
   var canEdit = !rec._pending;
   var wrap = openModal(
@@ -1787,6 +1809,7 @@ function openForm(key, rec, preset) {
   // v0.117.0：案件から営業を記録／営業の記録から案件を作る
   if (key === 'project' && !isNew) extra = '<div class="row"><button type="button" class="btn small" data-act="salesFromProject" data-id="' + esc(id) + '">この案件の営業を記録</button></div>';
   if (key === 'saleslog' && !isNew && !rec['案件ID']) extra = '<div class="row"><button type="button" class="btn small" data-act="projectFromSales" data-id="' + esc(id) + '">この内容で案件にする</button></div>';
+  if (key === 'activity' && !isNew && !rec._pending) extra = actRepairRowHtml(id);      // v0.168.0：修理へ移行
   if (key === 'rental' && !isNew) extra = '<div class="box" id="rtHist">' + rentalHistoryHtml(id) + '</div>';
   if ((key === 'device' || key === 'repair') && !isNew) extra += makerBoxHtml(key === 'device' ? rec['メーカー'] : repairMaker(rec));      // v0.142.0
   if (key === 'loan' && !isNew) extra = '<div class="row"><button type="button" class="btn small" data-act="printLoan" data-id="' + esc(id) + '">' + (rec['返却日'] ? '返却確認書を印刷' : '貸出書を印刷') + '</button></div>';

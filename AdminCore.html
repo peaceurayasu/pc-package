@@ -1,6 +1,8 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+// v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
+var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
+var FILE_VERSION_ADMINCORE = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================

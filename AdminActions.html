@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.167.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1130,6 +1130,20 @@ var ACT = {
     if (!pj) return;
     closeModal(el);
     openForm('saleslog', null, { '案件ID': pj['案件ID'], '顧客ID': pj['顧客ID'] || '', '相手先': pj['先方名'] || '' });
+  },
+  // v0.168.0：対応の内容で、修理の受付の窓を開く（元の対応IDも入れる）。
+  //   編集の窓で、まだ保存していない変更がある時は、その窓を残したまま上に開く（打ったものを消さない）。値は窓に入っている今の値を使う
+  repairFromAct: function (el) {
+    var id = el.dataset.id, form = el.closest('form');
+    var a = findRecord('activity', id);
+    if (!a) { toast('対応の記録が見つかりません。画面を更新してから、もう一度押してください。', true); return; }
+    var editing = form && form.dataset.form === 'activity';
+    var src = editing ? Object.assign({}, a, collectForm(form, 'activity')) : a;
+    src['対応ID'] = id;
+    var keepOpen = editing && formDirty(form);
+    if (!keepOpen) closeModal(el);
+    openForm('repair', null, repairPresetFromAct(src));
+    if (keepOpen) toast('対応の変更はまだ保存していません。修理を保存した後、対応の窓で「保存」を押してください');
   },
   projectFromSales: function (el) {
     var sl = findRecord('saleslog', el.dataset.id);
