@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINCORE = '@file-version 0.158.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -432,6 +432,17 @@ function busyLock(on, fn) {
 }
 // 鍵がかかっている間は、キーボードの操作（Enter で送るなど）も止める
 document.addEventListener('keydown', function (e) { var el = document.getElementById('busyLock'); if (el && !el.hidden) { e.preventDefault(); e.stopPropagation(); } }, true);
+// v0.166.0：スマホでキーボードが出ている間は、重ねた窓の下（「保存」のボタン）がキーボードに隠れないように、キーボードの高さを --kbh に入れる
+(function () {
+  var vv = window.visualViewport;
+  if (!vv) return;
+  var fit = function () {
+    var kb = vv.scale > 1.05 ? 0 : Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--kbh', kb > 120 ? kb + 'px' : '0px');
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+})();
 
 /** サーバーの関数を呼ぶ。トークンは自動で付ける */
 /** 裏で動いている呼び出しの数（上の帯は出さないもの）。body の data-bg に出す */

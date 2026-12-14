@@ -675,29 +675,17 @@ test('スキャン：フォルダのURL・IDからフォルダIDを取り出す'
   assert.equal(G.driveFolderId_(''), '');
 });
 
-test('スキャン：待ちが1つなら付け、別の顧客の待ちが重なった時だけ振り分け待ち', () => {
-  const t0 = Date.UTC(2026, 11, 3, 1, 0, 0);
-  const min = 60 * 1000;
-  const waits = [
-    { id: 'a', customerId: 'C1', targetId: 'M1', at: t0, until: t0 + 10 * min },
-    { id: 'b', customerId: 'C2', targetId: 'M2', at: t0 + 8 * min, until: t0 + 18 * min },
-    { id: 'c', customerId: 'C1', targetId: 'M9', at: t0 + 2 * min, until: t0 + 12 * min }   // 同じ顧客は1つ（新しいほう）
-  ];
+test('スキャン：一覧は、付けたもの・PDFと画像以外・古いものを外して、新しい順に', () => {
+  const day = 24 * 3600 * 1000, now = Date.UTC(2026, 11, 14, 1, 0, 0);
   const files = [
-    { created: t0 + 1 * min },      // C1 の a と c（c は2分前から拾う）→ 新しい c
-    { created: t0 + 9 * min },      // C1 と C2 → 振り分け
-    { created: t0 + 15 * min },     // C2 だけ
-    { created: t0 - 10 * min },     // 押す前（2分より前）→ 見送り
-    { created: t0 + 3 * min }       // C1 の a と c → 新しい c
+    { id: 'a', mime: 'application/pdf', created: now - 2 * day },
+    { id: 'b', mime: 'image/jpeg', created: now - 1 * day },
+    { id: 'c', mime: 'application/pdf', created: now - 3 * day },      // 付けた
+    { id: 'd', mime: 'text/plain', created: now },                     // PDF・画像ではない
+    { id: 'e', mime: 'image/png', created: now - 90 * day },           // 古い
+    { id: 'f', mime: 'image/png', created: now - 5 * day }
   ];
-  const m = plain(G.matchScanFiles_(waits, files));
-  assert.deepEqual(m.assign.map((p) => [p[0], p[1].targetId]), [[0, 'M9'], [2, 'M2'], [4, 'M9']]);
-  assert.deepEqual(m.ambiguous.map((p) => [p[0], p[1].map((w) => w.customerId).sort()]), [[1, ['C1', 'C2']]]);
-});
-
-test('スキャン：期限の切れた待ちと、古い振り分け待ちは外す', () => {
-  const now = Date.UTC(2026, 11, 3, 1, 0, 0);
-  const st = plain(G.pruneScanState_([{ until: now - 1 }, { until: now + 1 }], [{ found: now - 49 * 3600 * 1000 }, { found: now - 3600 * 1000 }], now));
-  assert.equal(st.waits.length, 1);
-  assert.equal(st.inbox.length, 1);
+  const got = plain(G.pickScanFiles_(files, ['c'], now - 60 * day, 10)).map((f) => f.id);
+  assert.deepEqual(got, ['b', 'a', 'f']);
+  assert.deepEqual(plain(G.pickScanFiles_(files, [], now - 60 * day, 2)).map((f) => f.id), ['b', 'a']);
 });

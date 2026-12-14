@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.165.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1919,6 +1919,11 @@ function normDateTimeText(raw, baseDate) {
   if (!s) return '';
   var m = /^(\d{8})(\d{4})$/.exec(s.replace(/\s+/g, ''));
   if (m) { var d0 = normDateText(m[1]), t0 = normTimeText(m[2]); return d0 && t0 ? d0 + ' ' + t0 : null; }
+  // v0.166.0：8けたで、年として読めない時（1214 1901 → 12141901）は「月日 時分」として読む（年は 19〜22 で始まるので、月日とは重ならない）
+  if ((m = /^(\d{4})(\d{4})$/.exec(s)) && !normDateText(s)) {
+    var d3 = normDateText(m[1]), t3 = normTimeText(m[2]);
+    return d3 && t3 ? d3 + ' ' + t3 : null;
+  }
   var parts = s.split(/\s+/);
   if (parts.length === 2) { var d1 = normDateText(parts[0]), t1 = normTimeText(parts[1]); return d1 && t1 ? d1 + ' ' + t1 : null; }
   if (parts.length === 1) {
@@ -1927,6 +1932,8 @@ function normDateTimeText(raw, baseDate) {
   }
   return null;
 }
+/** 日時の欄に、日付だけ打った時（時刻が無い） */
+function dateOnlyText(raw) { var s = zen2han(raw).trim(); return !!s && s.indexOf(' ') === -1 && !!normDateText(s); }
 /** 欄の文字を直す。直せない時は赤くして false */
 function normDateField(el) {
   var form = el.form;
@@ -1935,7 +1942,9 @@ function normDateField(el) {
   var bad = v === null;
   if (!bad) el.value = v;
   el.classList.toggle('bad', bad);
-  el.title = bad ? (el.dataset.datefmt === 'date' ? '日付は 20260426 や 4/26 の形で入れてください' : '日時は 202604261030、または時刻だけ 1030 の形で入れてください') : '';
+  el.title = bad ? (el.dataset.datefmt === 'date' ? '日付は 20260426 や 4/26 の形で入れてください'
+    : dateOnlyText(el.value) ? '「' + (el.name || '日時') + '」は時刻も入れてください（例：' + String(el.value).trim() + ' 1030）'
+    : '「' + (el.name || '日時') + '」は 202604261030・0426 1030・時刻だけ 1030 のどれかの形で入れてください') : '';
   return !bad;
 }
 document.addEventListener('focusout', function (e) { if (e.target && e.target.dataset && e.target.dataset.datefmt) normDateField(e.target); });
@@ -2195,10 +2204,13 @@ function submitRecordForm(form, next) {
   var schema = S.D.schema[key];
   var msg = form.querySelector('.msg');
   // 日付の欄を、決めた形に直す。直せない欄があれば、保存しない（v0.130.0）
-  var badDate = Array.prototype.filter.call(form.querySelectorAll('[data-datefmt]'), function (el) { return !normDateField(el); })[0];
+  var badDate = Array.prototype.filter.call(form.querySelectorAll('[data-datefmt]'), function (el) { return !el.disabled && !normDateField(el); })[0];
   if (badDate) {
     msg.textContent = badDate.title; msg.hidden = false;
     var dbox = badDate.closest('details'); if (dbox) dbox.open = true;
+    // v0.166.0：上の知らせが見えないまま「保存が押せない」に見えていた。欄の近くにも出して、そこまで動かす
+    toast(badDate.title, true);
+    if (badDate.scrollIntoView) badDate.scrollIntoView({ block: 'center' });
     badDate.focus();
     return;
   }
@@ -2256,12 +2268,18 @@ function submitRecordForm(form, next) {
     form._waitingPhotos = true;
     Array.prototype.forEach.call(buttons, function (b) { b.disabled = true; });
     showMsg('添付ファイルを準備しています。終わったら、そのまま保存します…');
-    form._chain.then(function () {
+    // v0.166.0：前は「送り終わるまで」待っていた（記録を直す時は、写真の送信まで待つので、電波が弱いと長く押せなかった）。
+    //   小さくし終わるのだけを待つ。1分たっても終わらない時は、待つのをやめてボタンを戻す
+    var waitT0 = Date.now();
+    (function tick() {
+      if (!form.isConnected) return;
+      if (form._preparing > 0 && Date.now() - waitT0 < 60000) { setTimeout(tick, 200); return; }
       form._waitingPhotos = false;
-      form._diffOk = diffOk;      // 確かめ済みなら、写真を待った後にもう一度は聞かない
       Array.prototype.forEach.call(buttons, function (b) { b.disabled = false; });
-      if (form.isConnected) submitRecordForm(form, next);
-    });
+      if (form._preparing > 0) { showMsg('添付ファイルの準備が終わりません。写真を付け直すか、写真なしで「保存」を押してください。'); form._preparing = 0; drawPhotos(form); return; }
+      form._diffOk = diffOk;      // 確かめ済みなら、写真を待った後にもう一度は聞かない
+      submitRecordForm(form, next);
+    })();
     return;
   }
   // 機器の顧客を変えたとき：先に「移す」（対応・修理・保守・認証情報・写真も一緒に）、そのあと他の変更を保存する（v0.55.0）
@@ -2468,10 +2486,84 @@ function photoBoxHtml(key, id) {
     '<div class="photo-grid"></div>' +
     '<div class="photo-btns"><button type="button" class="btn small" data-act="pickCamera">カメラで撮る</button>' +
       '<button type="button" class="btn small' + (key === 'maintenance' ? ' primary' : '') + '" data-act="scanOpen">書類をスキャン</button>' +
+      (key === 'maintenance' && id && scanFolderOn() ? '<button type="button" class="btn small" data-act="scanPickForm">スキャンから選んで付ける</button>' : '') +
       '<button type="button" class="btn small primary" data-act="pickAttachFile">ファイルを付ける</button></div>' +
     '<input type="file" multiple hidden data-attachfile="1" aria-label="付けるファイル">' +
     '<input type="file" accept="image/*" multiple hidden data-photofile="1" aria-label="付ける写真">' +
     '<input type="file" accept="image/*" capture="environment" hidden data-photofile="1" data-camera="1" aria-label="カメラで撮る"></div>';
+}
+// ---- v0.166.0：共通フォルダにあるスキャン（ドライブのアプリで保存したもの）を選んで、保守の記録に付ける
+//   opt: {customerId, maintenanceId, summary, title, onDone(r)}
+function scanWhen(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + pad2(d.getMinutes()); }
+function openScanPicker(opt) {
+  var wrap = openModal('<header><h2>スキャンから選んで付ける</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+    '<div class="body"><p class="note">' + esc(opt.title || '') + '</p><p class="msg" hidden></p><div class="scanpicklist" id="scanPickList"><p class="note">共通フォルダを読んでいます…</p></div></div>' +
+    '<footer><a class="btn" id="scanPickFolder" hidden target="_blank" rel="noopener">ドライブで開く</a><button type="button" class="btn" data-act="scanPickReload">読み直す</button>' +
+    '<span class="grow"></span><button type="button" class="btn" data-act="closeModal">やめる</button>' +
+    '<button type="button" class="btn primary" id="scanPickGo" data-act="scanPickGo" disabled>付ける</button></footer>');
+  wrap._scanOpt = opt;
+  wrap.addEventListener('change', function (e) { if (e.target && e.target.name === 'scanpick') scanPickCount(wrap); });
+  scanPickLoad(wrap);
+  return wrap;
+}
+function scanPickCount(wrap) {
+  var n = wrap.querySelectorAll('input[name="scanpick"]:checked').length, go = wrap.querySelector('#scanPickGo');
+  if (go && !wrap._linking) { go.disabled = !n; go.textContent = n ? n + '件を付ける' : '付ける'; }
+}
+function scanPickLoad(wrap) {
+  var list = wrap.querySelector('#scanPickList');
+  if (!list || wrap._loading) return;
+  wrap._loading = true;
+  list.innerHTML = '<p class="note">共通フォルダを読んでいます…</p>';
+  call('listScanFiles', {}, true).then(function (r) {
+    wrap._loading = false;
+    if (!wrap.isConnected) return;
+    var a = wrap.querySelector('#scanPickFolder'); if (a && r.folderUrl) { a.href = r.folderUrl; a.hidden = false; }
+    list.innerHTML = !r.files.length ? '<p class="empty">まだ付けていないスキャンはありません。Google ドライブのアプリで、共通フォルダに保存してから「読み直す」を押してください。</p>'
+      : '<p class="note">新しい順です。付けたスキャンは、共通フォルダから添付のフォルダへ移ります。</p>' + r.files.map(function (f) {
+        return '<label class="scanpick"><input type="checkbox" name="scanpick" value="' + esc(f.id) + '">' +
+          '<span class="t"><b>' + esc(f.name) + '</b><span class="sub">' + esc(scanWhen(f.created)) + ' 保存・' + (f.mime === 'application/pdf' ? 'PDF' : '画像') + ' ' + Math.max(1, Math.round(f.size / 1024)) + 'KB</span></span>' +
+          '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">開く</a></label>';
+      }).join('') + (r.more ? '<p class="note">古いものは出していません。ドライブで開いて確かめてください。</p>' : '');
+    scanPickCount(wrap);
+  }).catch(function (e) {
+    wrap._loading = false;
+    if (!wrap.isConnected) return;
+    list.innerHTML = '<p class="msg">' + esc((e && e.message) || '共通フォルダを読めませんでした。') + '</p>';
+  });
+}
+function scanPickLink(wrap, btn) {
+  var opt = wrap._scanOpt || {};
+  var ids = Array.prototype.map.call(wrap.querySelectorAll('input[name="scanpick"]:checked'), function (x) { return x.value; });
+  if (!ids.length || wrap._linking) return;
+  wrap._linking = true;
+  btn.disabled = true; btn.textContent = '付けています…';
+  var tok = S.token;
+  call('linkScanFiles', { fileIds: ids, customerId: opt.customerId || '', maintenanceId: opt.maintenanceId || '', summary: opt.summary || '' }).then(function (r) {
+    if (!S.D || S.token !== tok) return;
+    // スマホの控えが古かった記録は外し、サーバーが作った記録は入れる
+    if (r.staleId) { for (var i = S.D.maintenances.length - 1; i >= 0; i--) if (S.D.maintenances[i]['実施ID'] === r.staleId) S.D.maintenances.splice(i, 1); }
+    if (r.record) { upsert(S.D.maintenances, '実施ID', r.record); noteSaved('maintenance', r.record); }
+    reindex();
+    if (r.attached.length) { bumpPhotoCount('maintenance', r.maintenanceId, r.attached.length); S.files = null; S.alertsStale = true; }
+    if (r.errors.length) {
+      wrap._linking = false;
+      var msg = wrap.querySelector('.msg');
+      msg.textContent = (r.attached.length ? r.attached.length + '件は付けました。' : '') + r.errors.join('\n'); msg.hidden = false;
+      if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+      scanPickLoad(wrap);
+    } else {
+      closeModal(wrap.firstChild);
+    }
+    if (r.attached.length) toast('📄 スキャンを ' + r.attached.length + '件、保守の記録（' + r.maintenanceId + '）に付けました');
+    if (opt.onDone) opt.onDone(r);
+    softRender();
+  }).catch(function (e) {
+    wrap._linking = false;
+    if (!wrap.isConnected) return;
+    btn.disabled = false; scanPickCount(wrap);
+    failToast(e);
+  });
 }
 function initPhotos(form, key, id) {
   if (!form.querySelector('.photos')) return;
@@ -2514,9 +2606,11 @@ function drawPhotos(form) {
 function loadImageFile(file) {
   return new Promise(function (resolve, reject) {
     var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = function () { URL.revokeObjectURL(url); reject({ message: '「' + file.name + '」は画像として読めませんでした。' }); };
+    var img = new Image(), done = false;
+    // v0.166.0：読み込みが返ってこない端末がある（大きな写真・HEIC など）。30秒で諦める（保存のボタンが止まったままにならないように）
+    var timer = setTimeout(function () { if (done) return; done = true; URL.revokeObjectURL(url); reject({ message: '「' + file.name + '」を読み込めませんでした（時間切れ）。' }); }, 30000);
+    img.onload = function () { if (done) return; done = true; clearTimeout(timer); URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = function () { if (done) return; done = true; clearTimeout(timer); URL.revokeObjectURL(url); reject({ message: '「' + file.name + '」は画像として読めませんでした。' }); };
     img.src = url;
   });
 }
@@ -2582,14 +2676,14 @@ function addPhotoFiles(form, box, files) {
   drawPhotos(form);
   files.forEach(function (file) {
     chain = chain.then(function () { return shrinkPhoto(file); }).then(function (p) {
-      form._preparing--;
+      form._preparing = Math.max(0, form._preparing - 1);
       if (!id) { form._photos.push(p); drawPhotos(form); return null; }
       form._sending++; drawPhotos(form);
       return call('uploadPhoto', { target: key, targetId: id, base64: p.base64, thumb: p.thumb }, true).then(function (r) {
         form._sending--; form._saved.push(r.photo); bumpPhotoCount(key, id, 1); S.files = null;
         drawPhotos(form); softRender();      // 窓を閉じた後に送り終わっても、一覧の「写真N」が変わるように
       }, function (e) { form._sending--; drawPhotos(form); throw e; });
-    }, function (e) { form._preparing--; drawPhotos(form); throw e; }).catch(failToast);
+    }, function (e) { form._preparing = Math.max(0, form._preparing - 1); drawPhotos(form); throw e; }).catch(failToast);
   });
   form._chain = chain;
   return files.length;

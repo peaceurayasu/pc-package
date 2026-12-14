@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.165.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1004,7 +1004,6 @@ var ACT = {
     var id = el.dataset.id || '';
     S.mm.cust = id; S.mm.dev = ''; S.mm.diag = null; S.mm.diagFor = '';
     if (id) noteRecentCust(id);
-    if (id && !S.scan) checkScan(true);       // v0.154.0：スキャン待ち・振り分け待ちを読んでおく
     render(); window.scrollTo(0, 0); armBack(); saveLocSoon();
   },
   mmDev: function (el) {
@@ -1063,40 +1062,35 @@ var ACT = {
       toast('「' + (devLabel(id) || id) + '」の完了を保存できませんでした。もう一度開いて押してください。' + (e && e.message ? '（' + e.message + '）' : ''), true);
     });
   },
-  // v0.154.0：今日の保守の記録（無ければ作る）にスキャン待ちを作り、ドライブを開く案内を出す
-  mmScan: function (el) {
+  // v0.166.0：共通フォルダにあるスキャンを選んで、この顧客の今日の保守の記録（無ければ作る）に付ける
+  mmScanPick: function () {
     var cust = S.mm.cust;
-    if (!cust || el.dataset.busy) return;
-    if (!mmUseDrive()) { ACT.mmReport(); return; }      // v0.157.0：ドライブを使えない端末は、写真で撮る
-    // v0.159.0：待たせない。案内の窓とドライブのボタンは、すぐ出す（サーバーの準備は裏で。押す2分前までに保存したものも拾う）
-    var folderUrl = 'https://drive.google.com/drive/folders/' + S.D.settings['報告書スキャンのフォルダ'];
+    if (!cust) return;
     var rec = mmCustMaintRec(cust);
-    var wrap = openModal('<header><h2>GoogleDriveでスキャン</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
-      '<div class="body"><p class="scanprep" id="scanPrep">⏳ この保守の記録を準備しています…（そのままドライブを開いて大丈夫です）</p>' +
-      '<ol class="scansteps"><li>下のボタンで、共通フォルダを Google ドライブで開きます</li><li>「＋」→「スキャン」で報告書を撮って、そのフォルダに保存します</li><li>このアプリに戻ると、保守の記録に付いたことをお知らせします（戻らなくても、1〜2分で付きます）</li></ol>' +
-      '<p class="note">スキャン待ちは10分です。続けて何枚保存しても、同じ保守の記録に付きます。</p>' +
-      '<p class="note"><button type="button" class="link" data-act="mmNoDrive">Google ドライブのアプリがない → 写真で撮って完了</button></p></div>' +
-      '<footer><a class="btn primary" href="' + esc(folderUrl) + '" target="_blank" rel="noopener">Google ドライブを開く</a><span class="grow"></span><button type="button" class="btn" data-act="closeModal">閉じる</button></footer>', true);
-    var prep = function (html, bad) { var x = wrap.querySelector('#scanPrep'); if (x) { x.innerHTML = html; x.classList.toggle('bad', !!bad); } };
-    call('startScanWait', { customerId: cust, maintenanceId: rec && !rec._pending ? rec['実施ID'] : '', summary: mmSummaryText().replace('報告書を写真で添付', '報告書をスキャンで添付') }, true).then(function (r) {
-      // v0.160.0：サーバーに無かった記録（スマホの控えが古い）は、画面からも外す
-      if (r.staleId) { for (var i = S.D.maintenances.length - 1; i >= 0; i--) if (S.D.maintenances[i]['実施ID'] === r.staleId) S.D.maintenances.splice(i, 1); reindex(); }
-      if (r.record) { upsert(S.D.maintenances, '実施ID', r.record); reindex(); noteSaved('maintenance', r.record); }
-      prep('✓ 準備できました。スキャンを保存すると、この保守の記録に付きます。');
-      setScanState(r);
-    }).catch(function (e) {
-      // 「写真を付ける記録が見つかりません」は、サーバーの Scan.gs が古い（差し替え漏れ・デプロイし直していない）時に出る
-      var old = e && /写真を付ける記録/.test(e.message || '') ? '（サーバーの Scan.gs が古いままのようです。差し替えて、新しいバージョンでデプロイし直してください）' : '';
-      prep('準備できませんでした：' + esc((e && e.message) || 'もう一度押してください') + esc(old) + '　<button type="button" class="link" data-act="closeModal">閉じる</button>', true);
+    openScanPicker({
+      customerId: cust, maintenanceId: rec && !rec._pending ? rec['実施ID'] : '',
+      summary: mmSummaryText().replace('報告書を写真で添付', '報告書をスキャンで添付'),
+      title: custName(cust) + ' の今日の保守の記録' + (rec && !rec._pending ? '（' + rec['実施ID'] + '）' : '（無ければ作ります）') + 'に付けます。',
+      onDone: function () { if (S.view === 'mmaint' && !$('modals').children.length) mmRedraw(); }
     });
   },
-  scanCheck: function () { checkScan(false); },
-  scanCancel: function (el) { call('cancelScanWait', { id: el.dataset.id }).then(setScanState).catch(failToast); },
-  scanAssign: function (el) {
-    if (el.dataset.busy) return;
-    el.dataset.busy = '1';
-    call('assignScanFile', { fileId: el.dataset.file, customerId: el.dataset.cust }).then(setScanState).catch(function (e) { delete el.dataset.busy; failToast(e); });
+  // 保守の記録の窓から（その記録に付ける）
+  scanPickForm: function (el) {
+    var form = el.closest('form'), box = el.closest('.photos');
+    if (!form || !box || !box.dataset.photoid) return;
+    var id = box.dataset.photoid, rec = findRecord('maintenance', id);
+    if (!rec || rec._pending) { toast('先に保存してから付けてください。', true); return; }
+    openScanPicker({
+      customerId: rec['顧客ID'], maintenanceId: id, summary: '',
+      title: custName(rec['顧客ID']) + ' の保守の記録（' + id + '）に付けます。',
+      onDone: function () {
+        if (!form.isConnected) return;
+        call('listPhotos', { target: 'maintenance', targetId: id }, true).then(function (r) { if (form.isConnected) { form._saved = r.photos; drawPhotos(form); } }).catch(function () {});
+      }
+    });
   },
+  scanPickReload: function (el) { var w = el.closest('.overlay'); if (w) scanPickLoad(w); },
+  scanPickGo: function (el) { var w = el.closest('.overlay'); if (w) scanPickLink(w, el); },
   mmReport: function () {
     if (!S.mm.cust) return;
     // 今日の保守の記録（スキャンの準備で作ったものなど）があれば、それを開いて写真を足す（記録を2つ作らない）
@@ -1104,16 +1098,6 @@ var ACT = {
     if (rec && !rec._pending) { openForm('maintenance', rec); return; }
     openForm('maintenance', null, { '顧客ID': S.mm.cust, '種別': S.D.maintKindRegular, '内容': mmSummaryText(), lockCustomer: true });
   },
-  // v0.157.0：この端末に Google ドライブのアプリが無い → 覚えておき、写真で撮る処理へ（スキャン待ちはやめる）
-  mmNoDrive: function (el) {
-    keepSet(NO_DRIVE_KEY, '1');
-    var w = S.scan && S.scan.waits.filter(function (x) { return x.customerId === S.mm.cust; })[0];
-    if (w) call('cancelScanWait', { id: w.id }, true).then(setScanState).catch(function () {});
-    if (el.closest('.overlay')) closeModal(el);
-    mmRedraw();
-    ACT.mmReport();
-  },
-  mmDriveBack: function () { keepSet(NO_DRIVE_KEY, ''); mmRedraw(); },
   maintPlan: function () { openMaintPlan(); },
   yrPickAll: function (el) {
     var v = el.dataset.on, k = el.dataset.kind || 'a', boxes = document.querySelectorAll('.yrPick[data-kind="' + k + '"]'), key = k === 'r' ? 'pickedR' : 'picked';
