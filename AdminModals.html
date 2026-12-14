@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.167.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -2118,6 +2118,21 @@ function collectForm(form, key) {
   return data;
 }
 
+/**
+ * 2つの記録が同じ中身か（v0.167.0）。
+ *   前は JSON の文字で比べていたので、列の並び（保存の返事はシートの定義の順・読み直しはシートの列の順）や、
+ *   数と文字の違い（1 と "1"）だけで「変わった」になり、自分で保存した記録が、30分の間「新着」として数えられていた。
+ *   列の順は見ず、値は文字にしてから比べる（_ で始まる、画面だけの印は見ない）
+ */
+function sameRecord(a, b) {
+  if (!a || !b) return false;
+  var keys = {}, k;
+  for (k in a) if (Object.prototype.hasOwnProperty.call(a, k) && k.charAt(0) !== '_') keys[k] = true;
+  for (k in b) if (Object.prototype.hasOwnProperty.call(b, k) && k.charAt(0) !== '_') keys[k] = true;
+  var norm = function (v) { return v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); };
+  for (k in keys) if (norm(a[k]) !== norm(b[k])) return false;
+  return true;
+}
 /** 新着（getChanges の返事）を、今の画面のデータに混ぜる。変わった件数を返す（v0.67.0） */
 /** 一覧に、新しい・直したぶんを入れ、ids にないものを消す（ids が null なら消さない）。保存の返事を待っているものはそのまま。入れ替えた数を返す */
 function mergeList(name, idField, recs, ids) {
@@ -2127,7 +2142,9 @@ function mergeList(name, idField, recs, ids) {
     var old = null;
     for (var i = 0; i < list.length; i++) if (list[i][idField] === rec[idField]) { old = list[i]; break; }
     if (old && old._pending) return;
-    if (!old || JSON.stringify(old) !== JSON.stringify(rec)) { upsert(list, idField, rec); changed++; }
+    if (!old) { upsert(list, idField, rec); changed++; return; }
+    if (!sameRecord(old, rec)) { upsert(list, idField, rec); changed++; return; }
+    upsert(list, idField, rec);       // 中身は同じ（並びだけ違う）。数えずに、サーバーの形にそろえる
   });
   if (Array.isArray(ids)) {
     var keep = {};
@@ -2136,6 +2153,13 @@ function mergeList(name, idField, recs, ids) {
     if (kept.length !== list.length) { changed += list.length - kept.length; D[name] = kept; }
   }
   return changed;
+}
+/** 割当の一覧の、増えた・減った・変わった数（並びは見ない。v0.167.0） */
+function allocDiffCount(before, after) {
+  var old = {}, n = 0;
+  (before || []).forEach(function (x) { old[x['割当ID']] = x; });
+  (after || []).forEach(function (x) { var o = old[x['割当ID']]; if (!o || !sameRecord(o, x)) n++; delete old[x['割当ID']]; });
+  return n + Object.keys(old).length;
 }
 /** getViewChanges の返事を入れる（今見ている画面のグループだけ。v0.95.0）。入れ替えた数を返す */
 function applyViewChanges(r) {
@@ -2147,7 +2171,7 @@ function applyViewChanges(r) {
     changed += mergeList(name, sc.idField, r.delta[name].recs, r.delta[name].ids);
   });
   Object.keys(r.full || {}).forEach(function (k) {
-    if (k === 'allocations' && JSON.stringify(D[k]) !== JSON.stringify(r.full[k])) changed++;
+    if (k === 'allocations') changed += allocDiffCount(D[k], r.full[k]);
     D[k] = r.full[k];
   });
   if (r.alerts) { S.alerts = r.alerts; S.alertsStale = false; }

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.166.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.167.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -700,6 +700,14 @@ var ACT = {
    */
   refreshAll: function (el, opt) {
     if (!S.D || refreshBusy) return;
+    // v0.167.0：保存の返事を待っている間に読み込むと、同じ記録が「仮の番号」と「本当の番号」で2つ並び、件数が1つ多く見えた。
+    //   保存が終わるのを待ってから読む（20秒まで）
+    if (saveChipCount > 0 && !(opt && opt._waited >= 20)) {
+      if (!(opt && opt._waited)) { if (!(opt && opt.auto)) toast('保存が終わってから読み込みます…'); }
+      var o2 = Object.assign({}, opt || {}, { _waited: ((opt && opt._waited) || 0) + 1 });
+      setTimeout(function () { ACT.refreshAll(el, o2); }, 1000);
+      return;
+    }
     var auto = !!(opt && opt.auto);      // v0.136.0：自動の更新（画面を止めない・新着が無ければ何も出さない・差分で受けられる時だけ）
     var only = opt && Array.isArray(opt.groups) ? opt.groups : null;      // v0.137.0：保存したところのグループだけ（対応を保存したら、対応だけ）
     var silent = !!(opt && opt.silent);
