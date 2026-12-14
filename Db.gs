@@ -6,7 +6,7 @@
  * - 書き込みは必ず withLock_() の中で行う
  * - 末尾がアンダースコアの関数は、画面（google.script.run）からは呼べない
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Db.gs'] = '0.138.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Db.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 let ss_ = null;
 let tableCache_ = {};
@@ -45,8 +45,38 @@ function getSs_() {
   return ss_;
 }
 
+let tzMemo_ = null;            // この実行のタイムゾーン（v0.174.0：セルごとに Session を呼ばない）
 function scriptTz_() {
-  return Session.getScriptTimeZone() || 'Asia/Tokyo';
+  if (tzMemo_ === null) tzMemo_ = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  return tzMemo_;
+}
+
+/**
+ * 日付の文字（yyyy-MM-dd / yyyy-MM-dd HH:mm）を速く作る（v0.174.0）。
+ *   Utilities.formatDate は1回ごとが重く、シートを読む時に日付のセルの数だけ呼んでいた（対応3000件で1万回以上）。
+ *   夏時間の無いタイムゾーン（日本など）なら、時差を1回だけ調べて、手で組み立てる。夏時間がある・1971年より前の日付は、今まで通り
+ */
+let tzFixedMs_;               // 時差（ミリ秒）。夏時間があって使えない時は null。まだ調べていなければ undefined
+function tzFixedMs_get_() {
+  if (tzFixedMs_ !== undefined) return tzFixedMs_;
+  tzFixedMs_ = null;
+  try {
+    const tz = scriptTz_(), y = new Date().getFullYear();
+    const off = function (d) {
+      const m = /^([+-])(\d{2})(\d{2})$/.exec(String(Utilities.formatDate(d, tz, 'Z')));
+      return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60000 : NaN;
+    };
+    const a = off(new Date(y, 0, 1, 12)), b = off(new Date(y, 6, 1, 12)), c = off(new Date(y - 1, 6, 1, 12));
+    if (isFinite(a) && a === b && a === c) tzFixedMs_ = a;
+  } catch (e) { tzFixedMs_ = null; }
+  return tzFixedMs_;
+}
+function fmtDate_(d, withTime) {
+  const off = tzFixedMs_get_(), t = d.getTime();
+  if (off === null || !isFinite(t) || t < 31536000000) return Utilities.formatDate(d, scriptTz_(), withTime ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
+  const x = new Date(t + off);
+  const ymd = x.getUTCFullYear() + '-' + pad2_(x.getUTCMonth() + 1) + '-' + pad2_(x.getUTCDate());
+  return withTime ? ymd + ' ' + pad2_(x.getUTCHours()) + ':' + pad2_(x.getUTCMinutes()) : ymd;
 }
 
 function todayYmd_() {
@@ -175,16 +205,53 @@ function parseYmdHm_(s) {
   return ymd + ' ' + pad2_(h) + ':' + pad2_(mi);
 }
 
+/**
+ * よく読む小さなスクリプトのプロパティを、キャッシュ経由で読む（v0.174.0）。
+ *   ログインや最初の読み込みのたびに、プロパティを1つずつ読んでいた（1回ごとに数十ミリ秒）。
+ *   最初に読む時に、この一覧をまとめて1回でキャッシュから取る。無いものだけプロパティから読んで、6時間キャッシュに置く。
+ *   書く時は propCachedSet_ で（キャッシュから消す）
+ */
+const PROP_CACHED = ['maintPlanRanAt', 'RSS_STATUS', 'WININFO_PINS'];
+const PROP_CACHE_PREFIX = 'pc_';
+const PROP_CACHE_NULL = '\u0000';
+let propMemo_ = null;
+let propKeys_ = null;
+/** 控えを使うプロパティの名前（上の3つ＋各シートの「空き行の書式を付けた印」。保存のたびに読まれていた） */
+function propCachedKeys_() {
+  if (!propKeys_) propKeys_ = PROP_CACHED.concat(Object.keys(SCHEMA).map(function (s) { return FORMAT_MARK_PREFIX + s; }));
+  return propKeys_;
+}
+function propCached_(key) {
+  const keys = propCachedKeys_();
+  if (keys.indexOf(key) === -1) return PropertiesService.getScriptProperties().getProperty(key);
+  if (!propMemo_) {
+    propMemo_ = {};
+    let hit = {};
+    try { hit = CacheService.getScriptCache().getAll(keys.map(function (k) { return PROP_CACHE_PREFIX + k; })) || {}; } catch (e) { hit = {}; }
+    keys.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(hit, PROP_CACHE_PREFIX + k)) propMemo_[k] = hit[PROP_CACHE_PREFIX + k] === PROP_CACHE_NULL ? null : hit[PROP_CACHE_PREFIX + k]; });
+  }
+  if (Object.prototype.hasOwnProperty.call(propMemo_, key)) return propMemo_[key];
+  const v = PropertiesService.getScriptProperties().getProperty(key);
+  propMemo_[key] = v;
+  try { if (v === null || v.length < 90000) CacheService.getScriptCache().put(PROP_CACHE_PREFIX + key, v === null ? PROP_CACHE_NULL : v, 21600); } catch (e) { /* 置けなくても読める */ }
+  return v;
+}
+function propCachedSet_(key, value) {
+  PropertiesService.getScriptProperties().setProperty(key, value);
+  if (propMemo_) propMemo_[key] = String(value);
+  try { CacheService.getScriptCache().remove(PROP_CACHE_PREFIX + key); } catch (e) { /* 6時間で消える */ }
+}
+
 /** シートのセルの値 → 画面に渡す値（文字か数値） */
 function fromCell_(type, v) {
   if (v === null || v === undefined || v === '') return '';
   const isDate = Object.prototype.toString.call(v) === '[object Date]';
   if (type === 'date') {
-    if (isDate) return Utilities.formatDate(v, scriptTz_(), 'yyyy-MM-dd');
+    if (isDate) return fmtDate_(v, false);
     return parseYmd_(v) || (parseYmdHm_(v) || '').slice(0, 10);
   }
   if (type === 'datetime') {
-    if (isDate) return Utilities.formatDate(v, scriptTz_(), 'yyyy-MM-dd HH:mm');
+    if (isDate) return fmtDate_(v, true);
     const d = parseYmdHm_(v);
     if (d) return d;
     const ymd = parseYmd_(v);
@@ -195,7 +262,7 @@ function fromCell_(type, v) {
     const n = Number(String(v).trim());
     return String(v).trim() !== '' && isFinite(n) ? n : '';
   }
-  if (isDate) return Utilities.formatDate(v, scriptTz_(), 'yyyy-MM-dd');
+  if (isDate) return fmtDate_(v, false);
   return String(v);
 }
 
@@ -504,18 +571,17 @@ function appendRecords_(sheetName, objs) {
  */
 function ensureBlankFormats_(sheetName, sheet, headers, types, start, max) {
   if (max < start) return;
-  const props = PropertiesService.getScriptProperties();
   const key = FORMAT_MARK_PREFIX + sheetName;
   let sum = 5381;
   const text = headers.join('\u0001');
   for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;
   const mark = max + ':' + headers.length + ':' + sum;
-  if (props.getProperty(key) === mark) return;
+  if (propCached_(key) === mark) return;
   const formatRow = headers.map(function (h) { return numberFormat_(types[h] || 'text'); });
   const rows = [];
   for (let r = start; r <= max; r++) rows.push(formatRow);
   sheet.getRange(start, 1, max - start + 1, headers.length).setNumberFormats(rows);
-  props.setProperty(key, mark);
+  propCachedSet_(key, mark);
 }
 
 /**

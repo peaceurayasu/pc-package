@@ -16,6 +16,11 @@ const unsigned = (arr) => Buffer.from(arr.map((b) => (b < 0 ? b + 256 : b)));
 
 /** Utilities.formatDate の代わり（このアプリが使う書式だけ） */
 function formatDate(date, tz, fmt) {
+  if (fmt === 'Z') {      // 時差（+0900 の形）
+    const n = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(date).find((p) => p.type === 'timeZoneName').value;
+    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(n);
+    return m ? m[1] + m[2] + m[3] : '+0000';
+  }
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   }).formatToParts(date).map((p) => [p.type, p.value]));

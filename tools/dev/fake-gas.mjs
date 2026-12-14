@@ -101,6 +101,62 @@ function fakeCache() {
   };
 }
 
+// ---- サービスの呼び出しを数える（GAS の重さは、ほぼシート・キャッシュ・プロパティ・ロックを呼ぶ回数で決まる）
+export const STATS = { on: false, calls: {} };
+const KIND = { FakeRange: 'Range', FakeSheet: 'Sheet', FakeSpreadsheet: 'Spreadsheet' };
+function counted(obj, label) {
+  return new Proxy(obj, {
+    get(target, prop) {
+      const v = target[prop];
+      if (typeof v !== 'function') return v;
+      return function (...args) {
+        if (STATS.on) { const k = label + '.' + String(prop); STATS.calls[k] = (STATS.calls[k] || 0) + 1; }
+        const r = v.apply(target, args);
+        if (r && typeof r === 'object' && !Array.isArray(r) && KIND[r.constructor && r.constructor.name]) return counted(r, KIND[r.constructor.name]);
+        return r;
+      };
+    }
+  });
+}
+export function statsReset() { STATS.calls = {}; }
+export function statsTotal() { return Object.values(STATS.calls).reduce((a, b) => a + b, 0); }
+
+/**
+ * 本物の GAS と同じく、呼び出しごとに新しい実行（グローバルの控えは空）を作れる環境。
+ * シート・キャッシュ・プロパティは、実行をまたいで同じものを使う。newGas() で1回ぶんの実行を作る
+ */
+export function makeDemoEnv() {
+  const ss = new FakeSpreadsheet();
+  const cache = fakeCache();
+  const props = new Map();
+  const noop = () => {};
+  const svc = {
+    SpreadsheetApp: counted({ getActiveSpreadsheet: () => ss, openById: () => ss, flush: noop, getUi: () => ({ alert: noop, ButtonSet: {}, Button: {} }) }, 'SpreadsheetApp'),
+    CacheService: { getScriptCache: () => counted(cache, 'Cache') },
+    PropertiesService: { getScriptProperties: () => counted({
+      getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => { props.set(k, String(v)); },
+      deleteProperty: (k) => { props.delete(k); }, getProperties: () => Object.fromEntries(props),
+      setProperties: (o) => { for (const k of Object.keys(o)) props.set(k, String(o[k])); }
+    }, 'Props') },
+    LockService: { getScriptLock: () => counted({ tryLock: () => true, waitLock: noop, releaseLock: noop, hasLock: () => true }, 'Lock') },
+    ScriptApp: counted({ getProjectTriggers: () => [], newTrigger: () => { const t = { timeBased: () => t, everyMinutes: () => t, everyHours: () => t, everyDays: () => t, atHour: () => t, nearMinute: () => t, create: () => ({}) }; return t; }, deleteTrigger: noop, getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/DEMO/exec' }) }, 'ScriptApp'),
+    MailApp: { sendEmail: noop, getRemainingDailyQuota: () => 100 },
+    DriveApp: { getFileById: () => { throw new Error('demo: drive'); }, getFolderById: () => { throw new Error('demo: drive'); } },
+    UrlFetchApp: { fetch: () => { throw new Error('demo: fetch'); }, fetchAll: () => [] },
+    CalendarApp: {}, HtmlService: {}, ContentService: {}, Logger: { log: noop },
+    Session: { getScriptTimeZone: () => 'Asia/Tokyo', getEffectiveUser: () => ({ getEmail: () => 'demo@example.invalid' }) }
+  };
+  const newGas = () => { const G = loadGas(() => Object.assign({}, svc)); G.$global.staleFiles_ = () => []; return G; };
+  const G = newGas();
+  G.withLock_(G.setupCore_);
+  const t = G.readTable_(G.SHEET_STAFF);
+  const row = t.rows[0];
+  G.updateRecord_(G.SHEET_STAFF, row._row, { 'パスワードハッシュ': G.makePasswordHash_('demo-pass-1234') });
+  G.clearTempPassword_ && G.clearTempPassword_(row['スタッフID'], '');
+  G.withLock_(G.insertSampleCore_);
+  return { ss, cache, props, newGas };
+}
+
 /** サンプルデータ入りの GAS を作る。ログインは admin / demo-pass-1234 */
 export function makeDemoGas() {
   const ss = new FakeSpreadsheet();

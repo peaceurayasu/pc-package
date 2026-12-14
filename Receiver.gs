@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -1144,7 +1144,7 @@ function rssPick_(src, items, excluded, keepWords) {
 
 function rssStatus_() {
   let st = null;
-  try { st = JSON.parse(PropertiesService.getScriptProperties().getProperty(RSS_STATUS_PROPERTY) || 'null'); } catch (e) { st = null; }
+  try { st = JSON.parse(propCached_(RSS_STATUS_PROPERTY) || 'null'); } catch (e) { st = null; }
   if (!st || typeof st !== 'object') return null;
   return { at: String(st.at || ''), ok: !!st.ok, message: String(st.message || ''), added: Number(st.added) || 0,
     sources: (Array.isArray(st.sources) ? st.sources : []).slice(0, 12).map(function (s) { return { name: String(s.name || ''), ok: !!s.ok, n: Number(s.n) || 0, err: String(s.err || '') }; }) };
@@ -1198,7 +1198,7 @@ function refreshRssCore_(force) {
   });
   const okCount = report.filter(function (r) { return r.ok; }).length;
   const save = function (ok, message, added) {
-    props.setProperty(RSS_STATUS_PROPERTY, JSON.stringify({ at: nowStamp_(), ok: ok, message: message, added: added, sources: report }));
+    propCachedSet_(RSS_STATUS_PROPERTY, JSON.stringify({ at: nowStamp_(), ok: ok, message: message, added: added, sources: report }));
     return { on: true, checked: true, added: added, message: message };
   };
   if (!okCount) {

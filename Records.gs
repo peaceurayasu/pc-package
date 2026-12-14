@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.154.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -602,7 +602,7 @@ function deleteEntity_(key, params) {
     // 消した Windows情報のピンも外す（同じIDが次の登録で使われても、ピンを引きつがないように。v0.34.0）
     if (key === 'wininfo') {
       const pins = winInfoPins_();
-      if (pins.indexOf(id) !== -1) PropertiesService.getScriptProperties().setProperty(WININFO_PIN_PROPERTY, JSON.stringify(pins.filter(function (x) { return x !== id; })));
+      if (pins.indexOf(id) !== -1) propCachedSet_(WININFO_PIN_PROPERTY, JSON.stringify(pins.filter(function (x) { return x !== id; })));
     }
     logAudit_(ent.label + '削除', id, row['顧客ID'] || '', '', summary, '', me.name);
     return { id: id, clearedRepairIds: cleared };
@@ -1101,7 +1101,7 @@ function sortWinInfo_(rows) {
 /** ピン留めした Windows情報のID（新しくピン留めしたものが先。v0.33.0） */
 function winInfoPins_() {
   let a = null;
-  try { a = JSON.parse(PropertiesService.getScriptProperties().getProperty(WININFO_PIN_PROPERTY) || '[]'); } catch (e) { a = null; }
+  try { a = JSON.parse(propCached_(WININFO_PIN_PROPERTY) || '[]'); } catch (e) { a = null; }
   return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string' && /^[A-Za-z0-9_-]{1,30}$/.test(x); }).slice(0, WININFO_PIN_MAX) : [];
 }
 
@@ -1161,7 +1161,7 @@ function pinWinInfo(params) {
         if (pins.length >= WININFO_PIN_MAX) throw appError_('invalid', 'ピン留めは' + WININFO_PIN_MAX + '件までです。いらないものを外してください。');
         pins.unshift(id);
       }
-      PropertiesService.getScriptProperties().setProperty(WININFO_PIN_PROPERTY, JSON.stringify(pins));
+      propCachedSet_(WININFO_PIN_PROPERTY, JSON.stringify(pins));
       logAudit_(p.pin === true ? 'Windows情報をピン留め' : 'Windows情報のピンを外す', id, '', '', '', String(row['タイトル'] || ''), me.name);
       return { pins: pins };
     });

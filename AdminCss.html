@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.173.0"; }
+:root { --file-version: "@file-version 0.174.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1398,7 +1398,8 @@ textarea { min-height: 88px; line-height: 1.6; }
 .field .req { margin-left: 0; font-size: 11px; background: var(--danger-soft); color: var(--danger); border-radius: 999px; padding: 0 7px; line-height: 1.6; }
 .chipset { gap: 8px; }
 .chipset button { border-radius: 999px; border-color: #cfd6cf; padding: 7px 16px; transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .08s ease; }
-.chipset button:hover { border-color: var(--moss); background: #f6faf7; }
+/* v0.174.0：選んでいるボタンには、カーソルを当てた時の色を付けない（スマホは押したあとも「当てている」扱いが残り、選んだボタンが白くなっていた） */
+@media (hover: hover) { .chipset button:not([aria-pressed="true"]):hover { border-color: var(--moss); background: #f6faf7; } }
 .chipset button[aria-pressed="true"] { box-shadow: 0 2px 6px rgba(31, 77, 61, .22); }
 /* 説明の「?」（押すと説明が開く） */
 .hint-i { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid #c9d1ca; background: #fff; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; flex: none; }
@@ -1579,7 +1580,7 @@ ol.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column;
   html.dark .btn.danger { color: var(--danger); }
   html.dark .chipset button, html.dark .chip, html.dark .hint-i { background: #1f2823; border-color: #36423b; color: var(--ink); }
   html.dark .chipset button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
-  html.dark .chipset button:hover { background: #24302a; }
+  html.dark .chipset button:not([aria-pressed="true"]):hover { background: #24302a; }
   html.dark .setgrp, html.dark .optgroup, html.dark .note.hint { background: #1e2621; }
   html.dark .setgrp > summary:hover { background: #222c26; }
   html.dark .optblock { background: var(--panel); }

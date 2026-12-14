@@ -712,3 +712,17 @@ test('API：adminApiCore_ は一覧にない関数や形の崩れた呼び出し
   assert.equal(G.isAdminApiRequest_({ parameter: { api: '1' } }), true);
   assert.equal(G.isAdminApiRequest_({ parameter: {} }), false);
 });
+
+test('日付：fmtDate_（速い作り方）は Utilities.formatDate と同じ文字を返す（v0.174.0）', () => {
+  const U = G.$global.Utilities;
+  const tz = G.scriptTz_();
+  const dates = [new Date(2026, 0, 1, 0, 0), new Date(2026, 11, 31, 23, 59), new Date(2024, 1, 29, 9, 5), new Date(Date.UTC(2026, 5, 30, 15, 0)), new Date(1999, 11, 31, 23, 59, 59)];
+  for (let i = 0; i < 200; i++) dates.push(new Date(Date.UTC(1990, 0, 1) + Math.floor(i * 1234567891.7 % (40 * 365 * 86400000))));
+  for (const d of dates) {
+    assert.equal(G.fmtDate_(d, false), U.formatDate(d, tz, 'yyyy-MM-dd'), d.toISOString());
+    assert.equal(G.fmtDate_(d, true), U.formatDate(d, tz, 'yyyy-MM-dd HH:mm'), d.toISOString());
+  }
+  // シートの「時刻だけ」のセル（1899-12-30）は、今まで通りの作り方
+  const old = new Date(Date.UTC(1899, 11, 29, 15, 0));
+  assert.equal(G.fmtDate_(old, false), U.formatDate(old, tz, 'yyyy-MM-dd'));
+});

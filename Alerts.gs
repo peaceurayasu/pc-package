@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.173.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -716,8 +716,10 @@ function deleteWarmTriggers_() {
 function ensureWarmTriggerAuto_() {
   try {
     const cache = CacheService.getScriptCache();
-    if (cache.get('warmChk')) return;
-    cache.put('warmChk', '1', 21600);
+    // v0.174.0：版が変わった時も、すぐ確かめる（新しい版で足した選択肢を入れるのも、ここで。ログインのたびにプロパティを読まない）
+    if (cache.get('warmChk') === APP_VERSION) return;
+    cache.put('warmChk', APP_VERSION, 21600);
+    try { syncNewOptions_(); } catch (e) { console.error('新しい選択肢を足せませんでした: ' + (e && e.message ? e.message : e)); }
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty(WARM_OFF_PROPERTY) === '1') return;
     const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === WARM_TRIGGER_FUNCTION; });
@@ -1148,7 +1150,7 @@ function isMaintEventTitle_(title) {
   return t.indexOf(MAINT_EVENT_PREFIX) === 0 || t.indexOf(MAINT_EVENT_TITLE) === 0;
 }
 function maintPlanRanMonth_() {
-  try { return String(PropertiesService.getScriptProperties().getProperty(MAINT_PLAN_PROP) || ''); } catch (e) { return ''; }
+  try { return String(propCached_(MAINT_PLAN_PROP) || ''); } catch (e) { return ''; }
 }
 const JP_HOLIDAY_CAL = 'ja.japanese#holiday@group.v.calendar.google.com';
 
@@ -1443,7 +1445,7 @@ function registerMaintenancePlan_(params) {
       done[String(c['顧客ID'])] = true;      // 同じ登録の中で、同じ顧客を2回入れない
       out.created++;
     });
-    if (out.created) { try { PropertiesService.getScriptProperties().setProperty(MAINT_PLAN_PROP, todayYmd_().slice(0, 7)); } catch (e) { /* 控えなくても続ける */ } }
+    if (out.created) { try { propCachedSet_(MAINT_PLAN_PROP, todayYmd_().slice(0, 7)); } catch (e) { /* 控えなくても続ける */ } }
     out.ranMonth = maintPlanRanMonth_();
     if (out.created) logAudit_('定期保守の日程を登録', '', '', '', '', out.created + '件をカレンダーに入れた', me.name);
     return out;
