@@ -24,6 +24,17 @@ GAS のウェブアプリ版も、そのまま並行して使える（同じデ�
 4. 「設定」→「変数とシークレット」に `GAS_URL` を足す（値は `https://script.google.com/macros/s/…/exec`）。種類は「シークレット」でよい。
 5. もう一度デプロイして、`https://〈名前〉.pages.dev` を開く。ログインできれば完了。
 
+## Workers で動かす場合（ダッシュボードで「Worker」として作った時）
+
+「デプロイ コマンド：npx wrangler deploy」がある画面なら Workers。`wrangler.jsonc` と `worker.js` で同じように動く。
+
+- ルートディレクトリ：`cloudflare`
+- ビルドコマンド：`cd .. && npm ci && npm run build:cf`
+- デプロイコマンド：`npx wrangler deploy`
+- `wrangler.jsonc` の `name` を、ダッシュボードの Worker 名と同じにする（今は `pcinfotool`）
+- 「設定」→「変数とシークレット」に `GAS_URL`（シークレット）
+- 「設定」→「ビルド」→「ブランチ制御」の本番ブランチを、`cloudflare` フォルダがあるブランチにする
+
 ## 新しい版を出す時
 
 GAS と Pages は、必ず同じ版にそろえる。GAS を新バージョンでデプロイ → ブランチに push（Pages が自動で作り直す）。

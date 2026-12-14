@@ -1,0 +1,13 @@
+// Cloudflare Workers（静的アセット付き）で動かす時の設定（v0.169.0）
+// name は Cloudflare のダッシュボードの Worker 名と同じにする（違うとビルドが止まる）
+{
+  "name": "pcinfotool",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  // GAS_URL はダッシュボードの「変数とシークレット」に入れる。デプロイで消さないよう残す
+  "keep_vars": true
+}
