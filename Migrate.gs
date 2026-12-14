@@ -419,7 +419,6 @@ function migPlan_(src, everything) {
       const key = customerId + '|' + serial.toLowerCase();
       (serialIndex[key] = serialIndex[key] || []).push(id);
     }
-    const computerName = migLine_(r['コンピューター名'], 60);
     // 機器診断（収集ツールが PClist に書いていた値）
     const hasDiag = ['コンピューター名', 'IPアドレス', 'OS', 'CPU', 'メモリ', 'SSD/HDD', 'ツールバージョン'].some(function (c) { return migText_(r[c]) !== ''; });
     if (hasDiag) {

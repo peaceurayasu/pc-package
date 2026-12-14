@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.176.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -191,8 +191,6 @@ var PHONE_VIEWS = {
 //   ① 顧客を選ぶ → ② 収集ツールの受信日時が新しい順にPCを並べる → ③ 1台ずつ確認して、備考を書いて「この台は完了」
 //   （その機器の保守の記録を1件作る）→ ④ 最後に、紙の報告書を写真で撮って、顧客の保守の記録に付ける。
 // ===========================================================================
-var MM_SECURITY = /eset|イーセット|ウイルス|ウィルス|セキュリティ|security|antivirus|anti-virus|norton|ノートン|trend ?micro|トレンドマイクロ|mcafee|マカフィー|kaspersky|カスペルスキー|avast|bitdefender|sophos|defender/i;
-var MM_PC_KIND = PC_KIND;
 function mmDevices(customerId) {
   // v0.127.0：保守で見るのはPC（ノート・デスクトップ）だけ。「未使用」は出さない
   return S.D.devices.filter(function (d) { return d['顧客ID'] === customerId && isManagedPc(d) && !d._pending; })
@@ -1175,7 +1173,6 @@ function yrPickedFor(c, k, list) {
   return S.yrOpt[key];
 }
 function yrPicked(c, acts) { return yrPickedFor(c, 'a', acts); }
-function yrPickedCount(c, acts) { return yrPickedCountFor(c, 'a', acts); }
 function yrPickedCountFor(c, k, list) { var p = yrPickedFor(c, k, list); return yrYearList(list).filter(function (a) { return p[a[YR_KIND[k].id]]; }).length; }
 function yrText(a) { return String(a['内容'] || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\r/g, ''); }
 function yrLine(a) {
@@ -1188,7 +1185,6 @@ function yrFull(a) {
   var t = yrText(a).replace(/\n{3,}/g, '\n\n').trim();
   return a['修理ID'] && a['件名'] ? a['件名'] + (t ? '\n' + t : '') : t;
 }
-function yrPickerHtml(c, acts) { return yrPickerHtmlFor(c, 'a', acts); }
 function yrPickerHtmlFor(c, k, list0) {
   var list = yrYearList(list0), p = yrPickedFor(c, k, list0), K = YR_KIND[k];
   if (!list.length) return '<p class="note">' + K.none + '</p>';
@@ -1300,16 +1296,12 @@ function yearReportHtml(c, acts, reps, mnts) {
   var D = S.D, months = yearMonths(), from = months[0], to = months[11];
   var inYear = function (list, f) { return list.filter(function (r) { var k = String(r[f] || '').slice(0, 7); return k >= from && k <= to; }); };
   var ya = inYear(acts, '受付日'), yr = inYear(reps, '受付日'), ym = inYear(mnts, '実施日');
-  // v0.124.0：定期保守の契約が無く、実施も無い顧客は、定期保守の数字・比べ・カードを出さない（「0回」と見せない）
-  var hasMaint = c['保守契約'] === D.maintKindRegular || ym.length > 0;
   // v0.127.1：保守契約あり＝「保守契約」が空でも「なし」でもない／定期保守＝「保守契約」が定期保守
   var isContract = !!c['保守契約'] && c['保守契約'] !== 'なし', isRegular = c['保守契約'] === D.maintKindRegular;
   var devs = D.devices.filter(function (d) { return d['顧客ID'] === c['顧客ID'] && d['状況'] === '使用中'; });
   var nPc = mmDevices(c['顧客ID']).length;      // v0.151.0：保守の対象はPCなので、顧客カードの「PC ○台」と同じ数え方
   var mins = ya.map(actMinutes).filter(function (m) { return m !== null; });
   var avg = mins.length ? Math.round(mins.reduce(function (a, b) { return a + b; }, 0) / mins.length) : null;
-  var maintMonths = {}; ym.forEach(function (m) { maintMonths[String(m['実施日']).slice(0, 7)] = true; });
-  var nMaint = Object.keys(maintMonths).length;
   var doneRep = yr.filter(function (r) { return r['完了日'] || r['ステータス'] === '完了'; }).length;
   var ymd = function (s) { s = String(s || ''); return s ? s.slice(0, 4) + '年' + (+s.slice(5, 7)) + '月' + (s.length >= 10 ? (+s.slice(8, 10)) + '日' : '') : ''; };
   var tile = function (num, unit, label, sub) { return '<div class="yr-kpi"><b>' + num + '<small>' + unit + '</small></b><span>' + esc(label) + '</span>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>'; };

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -313,9 +313,21 @@ function render() {
   var navAll = NAV.filter(function (n) { return navVisible(n[0]); });
   var navMain = navAll.filter(function (n) { return NAV_MORE.indexOf(n[0]) === -1; }), navRest = navAll.filter(function (n) { return NAV_MORE.indexOf(n[0]) !== -1; });
   var navWasOpen = $('navMore') && $('navMore').open;
-  $('nav').innerHTML = navMain.map(navBtn).join('') + (navRest.length
-    ? '<details class="navmore' + (navRest.some(function (n) { return n[0] === current; }) ? ' on' : '') + '" id="navMore"' + (navWasOpen ? ' open' : '') + '><summary>その他 ▾</summary><div class="navpop">' + navRest.map(navBtn).join('') + '</div></details>' : '');
-  fitNav();
+  // v0.177.0：上のメニューは、中身（今の画面・出す画面・窓の幅）が変わった時だけ作り直す。
+  //   幅を測る（fitNav）のは、新しい画面を入れた後（古い画面のまま測ると、ページ全体の組み直しを1回余計に待たされていた）
+  var nav = $('nav'), navKey = navAll.map(function (n) { return n[0] + n[1]; }).join(',') + '|' + window.innerWidth + '|' + (navWasOpen ? 1 : 0);
+  var navFit = nav.getAttribute('data-k') !== navKey;
+  if (navFit) {
+    nav.setAttribute('data-k', navKey);
+    nav.innerHTML = navMain.map(navBtn).join('') + (navRest.length
+      ? '<details class="navmore' + (navRest.some(function (n) { return n[0] === current; }) ? ' on' : '') + '" id="navMore"' + (navWasOpen ? ' open' : '') + '><summary>その他 ▾</summary><div class="navpop">' + navRest.map(navBtn).join('') + '</div></details>' : '');
+  } else {
+    // 並びはそのまま。今の画面の印だけ付け替える（「その他」に入っていれば「その他」にも印）
+    Array.prototype.forEach.call(nav.querySelectorAll('button[data-view]'), function (b) {
+      if (b.dataset.view === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    var nm = $('navMore'); if (nm) nm.classList.toggle('on', !!nm.querySelector('[aria-current="page"]'));
+  }
   var bl = bnavList();
   $('bnav').innerHTML = [bl[0], bl[1], ['', ''], bl[2], bl[3]].map(function (n) {
     if (!n[0]) return '<button type="button" class="add" data-act="plusInput"' + (current === 'home' || current === 'mmaint' ? ' aria-current="page"' : '') + '><i>＋</i>入力</button>';
@@ -347,6 +359,7 @@ function render() {
     }
   }
   decorateHeads();
+  if (navFit) fitNav();
   showWelcome();
   // タブが多くて横に流れるので、開いているタブが見える位置まで寄せる
   //   v0.173.0：描いた直後に位置を読むと、組み直しを待たされて重い。次のコマで寄せる

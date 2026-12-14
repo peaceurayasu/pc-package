@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.176.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -2668,7 +2668,6 @@ function autoGrowList(list) {
     ta.style.overflowY = hs[i] > max ? 'auto' : 'hidden';
   });
 }
-function autoGrow(ta) { autoGrowList([ta]); }
 function autoGrowAll(root) { autoGrowList(Array.prototype.slice.call((root || document).querySelectorAll('.dialog textarea'))); }
 var growQ = [], growRaf = 0;
 document.addEventListener('input', function (e) {

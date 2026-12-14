@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -2216,7 +2216,7 @@ function applyViewChanges(r) {
   return changed;
 }
 function applyChanges(r, noRender, withDiag) {
-  var D = S.D, changed = 0;
+  var changed = 0;
   var merge = function (name, idField, recs, ids) { changed += mergeList(name, idField, recs, ids); };
   merge('customers', '顧客ID', r.customers, r.customerIds);
   merge('devices', '機器ID', r.devices, r.deviceIds);
