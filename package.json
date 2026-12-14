@@ -6,7 +6,8 @@
     "lint": "eslint . && node tools/lint-html.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "npm run lint && npm test",
-    "build:cf": "node tools/build-cf.mjs"
+    "build:cf": "node tools/build-cf.mjs",
+    "dev": "node tools/build-cf.mjs && node tools/dev/server.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.10",

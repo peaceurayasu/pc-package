@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -332,7 +332,7 @@ function render() {
   $('main').insertAdjacentHTML('afterbegin', draftBarHtml());
   // 差し替え漏れのファイルがあれば、管理者に知らせる（v0.111.0）
   if (S.D.me.isAdmin && S.D.staleFiles && S.D.staleFiles.length) {
-    $('main').insertAdjacentHTML('afterbegin', '<section class="panel warnbar" id="staleBar"><div class="pad">⚠️ <b>差し替えていない（古いままの）ファイルがあります。</b>画面が正しく動かないことがあります。Apps Script のエディターで、次のファイルを新しい版（v' + esc(S.D.version) + '）に差し替えてください：' +
+    $('main').insertAdjacentHTML('afterbegin', '<section class="panel warnbar" id="staleBar"><div class="pad">⚠️ <b>古いファイルがあります</b>（v' + esc(S.D.version) + ' に差し替え）：' +
       S.D.staleFiles.map(function (f) { return '<b>' + esc(f.name) + '</b>' + (f.got ? '（今は v' + esc(f.got) + '）' : ''); }).join('、') + '</div></section>');
   }
   var headEl = $('main').querySelector('.head');

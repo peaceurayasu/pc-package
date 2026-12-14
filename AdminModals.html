@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.168.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -51,10 +51,18 @@ function closeModal(el) {
         S.renderPending = true;
       }
     }
-    wrap.remove();
+    modalExit(wrap);
   }
   // 窓を開いている間に届いたデータは、閉じた時に画面へ出す
   if (S.renderPending && S.D && !$('modals').children.length) render();
+}
+/** v0.170.0：閉じる時に、ふわっと消す（#modals からはすぐ外すので、「窓が開いているか」の判定は今まで通り） */
+function modalExit(wrap) {
+  var out = document.getElementById('modalsOut');
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!out || still || wrap.querySelector('iframe, video')) { wrap.remove(); return; }
+  out.appendChild(wrap);
+  setTimeout(function () { wrap.remove(); }, 180);
 }
 function confirmDialog(title, message, okLabel, danger, noLabel) {
   return new Promise(function (resolve) {
@@ -1468,7 +1476,7 @@ function pickListHtml(words) {
       var c = IDX.cust[r['顧客ID']];
       if (c && c['状態'] === '有効' && !seen[c['顧客ID']] && recent.length < 6) { seen[c['顧客ID']] = true; recent.push(c); }
     });
-    if (recent.length) return '<div class="cap">最近の顧客（名前を入れると全体から探します）</div>' + recent.map(item).join('');
+    if (recent.length) return '<div class="cap">最近の顧客</div>' + recent.map(item).join('');
     var first = live.slice().sort(byKana).slice(0, 8);
     return first.length ? '<div class="cap">顧客（' + live.length + '件）</div>' + first.map(item).join('') : '<div class="cap">顧客がまだ登録されていません。</div>';
   }

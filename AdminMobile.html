@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -169,10 +169,10 @@ var PHONE_VIEWS = {
     // 開いたら、全ての機器を新しい順に出す。顧客から探す時は「顧客から」を押す（v0.78.0）
     var byCust = pState('pcmode').f === 'cust';
     return pHead('顧客情報') + pChips('pcmode', [['dev', '全ての機器'], ['cust', '顧客から']]) + alerts +
-      (byCust ? pBody('cust', '顧客名・ふりがな・電話で探す', null) : pBody('dev', '利用者・機種・シリアル・顧客名で探す（ひらがな可）', null));
+      (byCust ? pBody('cust', '顧客名・ふりがな・電話で探す', null) : pBody('dev', '利用者・機種・シリアル・顧客名で探す', null));
   },
   activities: function () {
-    return pHead('対応', 'activity', '対応を記録') + pBody('act', '内容・顧客名・担当で探す（ひらがな可）', [['open', '未完了'], ['month', '直近30日'], ['all', '全て']]) +
+    return pHead('対応', 'activity', '対応を記録') + pBody('act', '内容・顧客名・担当で探す', [['open', '未完了'], ['month', '直近30日'], ['all', '全て']]) +
       '<p class="note">' + (S.D.activityTotal > S.D.activities.length ? 'スマホでは、完了していない対応と、直近90日の対応だけを読んでいます（軽くするため）。それより前は、顧客の画面か、パソコンの「対応」で見られます。' : '') + '</p>';
   },
   repairs: function () {
@@ -181,7 +181,7 @@ var PHONE_VIEWS = {
       (S.repLite ? '<p class="note">スマホでは、終わっていない修理と、直近90日の修理だけを読んでいます（軽くするため）。「全て」を選ぶと、残りも読みます。</p>' : '');
   },
   licenses: function () {
-    return pHead('ライセンス', 'license', 'ライセンスを追加') + pBody('lic', '製品名・顧客名で探す（ひらがな可）', [['all', '全て'], ['soon', '期限が近い・切れた']]);
+    return pHead('ライセンス', 'license', 'ライセンスを追加') + pBody('lic', '製品名・顧客名で探す', [['all', '全て'], ['soon', '期限が近い・切れた']]);
   }
 };
 
@@ -799,7 +799,7 @@ VIEWS.customers = function () {
   return '<div class="head"><h1>会社を選択してください</h1></div>' +
     // 並びは元のPC管理ダッシュボードに合わせる：全社の機器検索 → 要対応・定期保守・社内メモ → 顧客のカード（v0.44.0）
     // v0.111.2：仮受付の警告の帯は出さない（仮受付が開いているかは、設定の「収集ツールの仮受付」で見る）
-    '<div class="toolbar"><input type="search" id="q_home_find" data-q="home.find" placeholder="シリアル・PC名・利用者・機種・顧客名で、全社の機器を探す（ひらがな可）" value="' + esc(q('home.find')) + '" aria-label="全社の機器を探す">' +
+    '<div class="toolbar"><input type="search" id="q_home_find" data-q="home.find" placeholder="シリアル・PC名・利用者・機種・顧客名で、全社の機器を探す" value="' + esc(q('home.find')) + '" aria-label="全社の機器を探す">' +
       '<button type="button" class="btn" data-act="nav" data-view="devices">機器の一覧</button></div>' +
     '<div id="found">' + foundHtml() + '</div>' +
     // 今日やること（要対応・今月の定期保守・社内メモ）を、一番上に（v0.38.0）
@@ -808,7 +808,7 @@ VIEWS.customers = function () {
     '<section class="panel" id="custPanel"><h2><span class="grow">顧客</span>' + custViewSwitchHtml() + '<span class="sub">有効 ' + live.length + ' 社・使用中の機器 ' + D.devices.filter(function (d) { return d['状況'] === '使用中'; }).length + ' 台</span><button type="button" class="btn small primary" data-act="newRecord" data-key="customer">＋ 顧客を追加</button></h2>' +
       '<div class="pad filters">' +
         '<div class="toolbar">' +
-          '<input type="search" id="q_cust_text" data-q="cust.text" placeholder="顧客の名前・住所で探す（ひらがな可）" value="' + esc(q('cust.text')) + '" aria-label="顧客を探す">' +
+          '<input type="search" id="q_cust_text" data-q="cust.text" placeholder="顧客の名前・住所で探す" value="' + esc(q('cust.text')) + '" aria-label="顧客を探す">' +
           '<select id="q_cust_state" data-q="cust.state" aria-label="状態">' + optionsHtml([['有効', '有効な顧客'], ['停止', '停止した顧客'], ['all', '全て']], q('cust.state', '有効')) + '</select>' +
         '</div>' +
         '<div id="custChips">' + custChipsHtml() + '</div>' +
@@ -1492,7 +1492,7 @@ VIEWS.devices = function () {
   return '<div><button type="button" class="link" data-act="nav" data-view="customers">← PC管理</button></div>' +
     '<div class="head"><h1>機器の一覧</h1><button type="button" class="btn primary" data-act="newRecord" data-key="device">＋ 機器を追加</button></div>' +
     '<div class="toolbar">' +
-      '<input type="search" id="q_dev_text" data-q="dev.text" placeholder="利用者・機種・シリアル・顧客名で探す（ひらがな可）" value="' + esc(q('dev.text')) + '" aria-label="機器を探す">' +
+      '<input type="search" id="q_dev_text" data-q="dev.text" placeholder="利用者・機種・シリアル・顧客名で探す" value="' + esc(q('dev.text')) + '" aria-label="機器を探す">' +
       '<select id="q_dev_kind" data-q="dev.kind" aria-label="種類">' + optionsHtml(activeOptions('機器種類', q('dev.kind')), q('dev.kind'), '種類：全て') + '</select>' +
       '<select id="q_dev_state" data-q="dev.state" aria-label="状況">' + optionsHtml([['live', '廃棄以外'], ['使用中', '使用中'], ['未使用', '未使用'], ['廃棄', '廃棄'], ['all', '全て']], q('dev.state', 'live')) + '</select>' +
     '</div><div class="panel" id="list">' + LISTS.devices() + '</div>';
@@ -1655,7 +1655,7 @@ VIEWS.activities = function () {
         tableHtml('dashPins', [COL.actDate, COL.actCustomer, COL.actBody], pinned, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; } }) + '</section>' : '') +
     periodBarHtml('act') +
     '<div class="toolbar">' +
-      '<input type="search" id="q_act_text" data-q="act.text" placeholder="内容・顧客名・利用者・担当で探す（ひらがな可）" value="' + esc(q('act.text')) + '" aria-label="対応履歴を探す">' +
+      '<input type="search" id="q_act_text" data-q="act.text" placeholder="内容・顧客名・利用者・担当で探す" value="' + esc(q('act.text')) + '" aria-label="対応履歴を探す">' +
       '<select id="q_act_cust" data-q="act.cust" aria-label="顧客">' + optionsHtml(custOpts, q('act.cust'), '顧客：全て') + '</select>' +
       '<select id="q_act_staff" data-q="act.staff" aria-label="担当">' + optionsHtml(Object.keys(staffs).sort(), q('act.staff'), '担当：全て') + '</select>' +
       groupButtonHtml('act.group') +
@@ -1752,7 +1752,7 @@ VIEWS.repairs = function () {
       '<button type="button" class="btn primary" data-act="newRecord" data-key="repair">＋ 修理を受け付け</button></div>' +
     periodBarHtml('rep') +
     '<div class="toolbar">' +
-      '<input type="search" id="q_rep_text" data-q="rep.text" placeholder="件名・型番・シリアル・顧客名・利用者で探す（ひらがな可）" value="' + esc(q('rep.text')) + '" aria-label="修理を探す">' +
+      '<input type="search" id="q_rep_text" data-q="rep.text" placeholder="件名・型番・シリアル・顧客名・利用者で探す" value="' + esc(q('rep.text')) + '" aria-label="修理を探す">' +
       '<select id="q_rep_cust" data-q="rep.cust" aria-label="顧客">' + optionsHtml(custOpts, q('rep.cust'), '顧客：全て') + '</select>' +
       groupButtonHtml('rep.group') +
       '<select id="q_rep_status" data-q="rep.status" aria-label="ステータス">' + optionsHtml([['open', '進行中のもの'], ['受付', '受付'], ['対応中', '対応中'], ['完了', '完了']], q('rep.status'), 'ステータス：全て') + '</select>' +
@@ -1770,7 +1770,7 @@ VIEWS.licenses = function () {
   if (isPhone()) return PHONE_VIEWS.licenses();
   return '<div class="head"><h1>ライセンス</h1><span class="grow"></span><button type="button" class="btn" data-act="licenseBulk">まとめて登録</button><button type="button" class="btn primary" data-act="newRecord" data-key="license">＋ ライセンスを追加</button></div>' +
     '<div class="toolbar">' +
-      '<input type="search" id="q_lic_text" data-q="lic.text" placeholder="製品名・顧客名・使っている人で探す（ひらがな可）" value="' + esc(q('lic.text')) + '" aria-label="ライセンスを探す">' +
+      '<input type="search" id="q_lic_text" data-q="lic.text" placeholder="製品名・顧客名・使っている人で探す" value="' + esc(q('lic.text')) + '" aria-label="ライセンスを探す">' +
       groupButtonHtml('lic.group') +
       '<select id="q_lic_due" data-q="lic.due" aria-label="期限">' + optionsHtml([['soon', '期限が近い・切れた'], ['expired', '期限切れ']], q('lic.due'), '期限：全て') + '</select>' +
     '</div><div class="panel" id="list">' + LISTS.licenses() + '</div>';
@@ -1923,7 +1923,7 @@ VIEWS.rentals = function () {
   return '<div class="head"><h1>レンタル機器</h1><button type="button" class="btn primary" data-act="newRecord" data-key="rental">＋ 機器を追加</button></div>' +
     '<div id="rtTiles">' + rentalTilesHtml() + '</div>' +
     '<div class="toolbar rttool">' +
-      '<input type="search" id="q_rt_text" data-q="rt.text" placeholder="名称・機種・シリアル・現場名で探す（ひらがな可）" value="' + esc(q('rt.text')) + '" aria-label="レンタル機器を探す">' +
+      '<input type="search" id="q_rt_text" data-q="rt.text" placeholder="名称・機種・シリアル・現場名で探す" value="' + esc(q('rt.text')) + '" aria-label="レンタル機器を探す">' +
       '<select id="q_rt_type" data-q="rt.type" aria-label="種類">' + optionsHtml(rentalTypes(), q('rt.type'), '種類：全て') + '</select>' +
       '<select id="q_rt_kind" data-q="rt.kind" aria-label="状況">' + optionsHtml(RT_KIND_LABEL, q('rt.kind'), '状況：全て') + '</select>' +
       '<button type="button" class="btn small" data-act="rtClear">条件を消す</button>' +
@@ -2248,7 +2248,7 @@ function settingInputHtml(f, id) {
     : kind[0] === 'number' ? '<input type="number" inputmode="numeric" min="' + (kind[2] || 0) + '" max="' + (kind[1] || 3650) + '" id="' + id + '" data-setting="' + esc(f[0]) + '" value="' + esc(v) + '">'
     : kind[0] === 'folder' ? '<input type="url" id="' + id + '" data-setting="' + esc(f[0]) + '" placeholder="https://drive.google.com/drive/folders/…" value="' + esc(v ? 'https://drive.google.com/drive/folders/' + v : '') + '">'
     : '<input type="text" id="' + id + '" data-setting="' + esc(f[0]) + '" value="' + esc(v) + '">';
-  return '<div class="field"><label for="' + id + '">' + esc(f[0]) + '</label>' + input + '<span class="note">' + esc(f[2]) + '</span></div>';
+  return '<div class="field">' + labelWithHint(id, f[0], f[2]) + input + hintHtml(f[2]) + '</div>';
 }
 /** 選択肢を「どの画面の何か」ごとにまとめる（設定の「選択肢」。v0.83.0）。 [区分, 画面での名前] */
 var OPTION_GROUPS = [
@@ -2316,14 +2316,14 @@ var OPTION_HINT = {
 VIEWS.settings = function () {
   var D = S.D;
   if (!D.me.isAdmin) return '<p class="empty">設定は管理者だけが開けます。</p>';
-  var nav = [['setBasic', '基本設定'], ['setAlert', '要対応と通知'], ['setOptions', '選択肢']].concat(optionGroups().map(function (g, i) { return ['optg_' + i, g.title, 1]; })).concat([['setStaff', 'スタッフ'], ['setRelease', '収集ツールの配布']]);
+  var nav = [['setBasic', '⚙️ 基本設定'], ['setAlert', '🔔 要対応と通知'], ['setOptions', '🗂 選択肢']].concat(optionGroups().map(function (g, i) { return ['optg_' + i, g.title, 1]; })).concat([['setStaff', '👤 スタッフ'], ['setRelease', '📤 収集ツールの配布']]);
   var notify = '<div class="box" id="notifyState">毎朝の通知：' + (D.notify && D.notify.triggerOn ? pill('設定済み', 'ok') : pill('まだ設定していない', 'warn') +
     '<div class="note">スプレッドシートのメニュー「' + esc(S.D.appName) + '」→「毎朝の通知を設定」を実行すると、毎朝、新しく出た要対応をメールで知らせます。</div>') + '</div>';
   var save = function (label, extra) { return '<div class="setsave"><button type="submit" class="btn primary">' + label + '</button>' + (extra || '') + '</div>'; };
-  return '<div class="head"><h1>設定</h1><input type="search" id="setFind" class="setfind" placeholder="設定を探す（例：納期、メーカー、通知）" aria-label="設定を探す" autocomplete="off"><button type="button" class="btn" data-act="nav" data-view="audit">変更履歴を見る</button></div>' +
+  return '<div class="head"><h1>設定</h1><input type="search" id="setFind" class="setfind" placeholder="🔍 設定を探す" aria-label="設定を探す" autocomplete="off"><button type="button" class="btn" data-act="nav" data-view="audit">変更履歴</button></div>' +
     '<p class="empty" id="setFindNone" hidden>当てはまる設定がありません。</p>' +
     '<div class="setwrap"><nav class="setnav" aria-label="設定の目次">' + nav.map(function (n) {
-      return '<button type="button"' + (n[2] ? ' class="sub"' : '') + ' data-act="setJump" data-to="' + n[0] + '">' + esc(n[1]) + '</button>';
+      return '<button type="button"' + (n[2] ? ' class="sub"' : '') + ' data-act="setJump" data-to="' + n[0] + '" data-spy="' + n[0] + '">' + esc(n[1]) + '</button>';
     }).join('') + '</nav><div class="setmain">' +
     '<section class="panel" id="setBasic"><h2>基本設定</h2>' + logoSetHtml() +
       '<form class="pad settings-form" id="settingsForm" data-done="基本設定を保存しました">' +
@@ -2354,7 +2354,7 @@ function logoSetHtml() {
     '<input type="file" id="logoFile" accept="image/*" hidden aria-label="ロゴにする画像">' +
     '<button type="button" class="btn" data-act="pickLogo">' + (logo ? '画像を選び直す' : '画像を選ぶ') + '</button>' +
     (logo ? '<button type="button" class="btn" data-act="removeLogo">ロゴを外す</button>' : '') + '</div>' +
-    '<p class="note">ログイン画面・上の帯・お客様ページ・印刷の見出しに出ます。大きい画像は自動で小さくします。会社名は、下の「自社名」です。</p></div>';
+    '<p class="note">ログイン画面・上の帯・お客様ページ・印刷に出ます。</p></div>';
 }
 // ---- 収集ツールの配布（v0.15.0） ----
 function loadRelease() {

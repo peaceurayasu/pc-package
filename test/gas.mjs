@@ -23,7 +23,7 @@ function formatDate(date, tz, fmt) {
     .replace('HH', parts.hour).replace('mm', parts.minute).replace(/^H$/, String(Number(parts.hour)));
 }
 
-export function loadGas() {
+export function loadGas(extra) {
   const props = new Map();
   const context = {
     console,
@@ -46,6 +46,7 @@ export function loadGas() {
       })
     }
   };
+  if (extra) Object.assign(context, typeof extra === 'function' ? extra(context) : extra);
   vm.createContext(context);
   // GAS と同じく、全部のファイルを1つの場所で読む。const/let もテストから見えるように、最後に取り出す
   const files = readdirSync(root).filter((f) => f.endsWith('.gs')).sort();

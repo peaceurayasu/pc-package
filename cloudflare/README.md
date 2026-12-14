@@ -45,3 +45,8 @@ GAS と Pages は、必ず同じ版にそろえる。GAS を新バージョン�
 - 写真・PDF の送り先も GAS（`/api` 経由）。1回の送信は 30MB まで。
 - 開いた瞬間は、この端末に残っている「前回の画面」を出し、裏で最新に入れ替える。入れ替わるまでの数秒は、保存や読み込みはログインが済むのを待ってから動く。
 - 手元で試す時：`npm run build:cf` のあと、`cd cloudflare && npx wrangler pages dev dist --binding GAS_URL=…`（wrangler は別に入れる。functions フォルダも一緒に動く）。
+
+## 手元で画面を試す（サンプルデータ）
+
+`npm run dev` で http://localhost:8787/ が開く。GAS をメモリの中の表（サンプルの顧客5社など）で動かすので、本物のデータには触らない。
+ログインは `admin` / `demo-pass-1234`。写真・ドライブ・メールなど Google のサービスを使う操作は動かない。

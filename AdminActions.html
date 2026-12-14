@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -2576,6 +2576,107 @@ document.addEventListener('submit', function (e) {
   }
   if (S.D && S.D.schema[kind]) submitRecordForm(form, false);
 });
+
+// ===========================================================================
+// v0.170.0：見やすく・打ちやすく（説明の畳み・アニメーション・Enterで次の欄・欄の自動の高さ・設定の目次）
+// ===========================================================================
+var MOTION_OK = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+ACT.hintToggle = function (el) {
+  var field = el.closest('.field'), note = field ? field.querySelector('.note.hint') : null;
+  if (!note) return;
+  note.hidden = !note.hidden;
+  el.setAttribute('aria-expanded', String(!note.hidden));
+};
+/** 窓の中の長い説明（.field の下の .note）を畳む。id のある説明（中身が変わるもの）や、ボタンなどが入った説明は畳まない */
+function compactHints(root) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll('.field > .note:not(.hint):not([id])').forEach(function (note) {
+    var field = note.parentNode, label = field.querySelector(':scope > label');
+    if (!label || label.querySelector('.hint-i') || note.querySelector('button, a, input, select') || note.hidden) return;
+    if (String(note.textContent || '').trim().length < 22) return;      // 短い説明は、そのまま見せる
+    note.classList.add('hint'); note.hidden = true;
+    label.insertAdjacentHTML('beforeend', '<button type="button" class="hint-i" data-act="hintToggle" aria-label="説明を見る" aria-expanded="false">?</button>');
+  });
+}
+/** 画面を移った時だけ、中身をふわっと出す（読み直しで描き直した時は動かさない） */
+function animateView() {
+  var m = $('main');
+  if (!m || !MOTION_OK) return;
+  m.classList.remove('view-in');
+  void m.offsetWidth;
+  m.classList.add('view-in');
+}
+(function () {
+  var origGo = go;
+  go = function (view, opts) {
+    var before = S.view + '|' + (S.customerId || '') + '|' + (S.sub || '');
+    origGo(view, opts);
+    if (S.view + '|' + (S.customerId || '') + '|' + (S.sub || '') !== before) animateView();
+    if (S.view === 'settings') setTimeout(settingsSpy, 0);
+  };
+  var origOpen = openModal;
+  openModal = function (html, narrow, sheet) {
+    var wrap = origOpen(html, narrow, sheet);
+    try { compactHints(wrap); autoGrowAll(wrap); } catch (e) { /* 見た目だけなので、失敗しても続ける */ }
+    return wrap;
+  };
+})();
+// ---- 入力欄の高さを、中身に合わせて伸ばす（スクロールしなくても全部見える）
+function autoGrow(ta) {
+  if (!ta || ta.tagName !== 'TEXTAREA' || ta.dataset.nogrow) return;
+  var max = Math.max(160, Math.round(window.innerHeight * 0.5));
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(max, ta.scrollHeight + 2) + 'px';
+  ta.style.overflowY = ta.scrollHeight + 2 > max ? 'auto' : 'hidden';
+}
+function autoGrowAll(root) { (root || document).querySelectorAll('.dialog textarea').forEach(autoGrow); }
+document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'TEXTAREA' && e.target.closest('.dialog')) autoGrow(e.target); });
+// ---- Enter で次の欄へ（保存は Ctrl+Enter／⌘+Enter、または「保存」ボタン）。変換中の Enter は使わない
+var NEXT_SKIP = /^(checkbox|radio|file|submit|button|hidden|range|color|search)$/;
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+  var t = e.target, form = t && t.closest ? t.closest('.dialog form') : null;
+  if (!form) return;
+  if (e.ctrlKey || e.metaKey) {
+    var btn = form.querySelector('button[type="submit"].primary, footer button.primary');
+    if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+    return;
+  }
+  if (e.defaultPrevented || e.shiftKey || e.altKey || t.tagName !== 'INPUT' || NEXT_SKIP.test(t.type) || t.dataset.datefmt || t.dataset.picksearch || t.getAttribute('list') ||
+      t.getAttribute('role') === 'combobox' || t.getAttribute('aria-autocomplete') || t.closest('.cpick, .pick, [data-pick]')) return;
+  var all = Array.prototype.filter.call(form.querySelectorAll('input, select, textarea'), function (x) {
+    return !x.disabled && !x.readOnly && x.type !== 'hidden' && !NEXT_SKIP.test(x.type) && x.offsetParent !== null;
+  });
+  var i = all.indexOf(t);
+  if (i === -1) return;
+  e.preventDefault();      // Enter で保存されてしまわないように
+  var next = all[i + 1];
+  if (next) { next.focus(); if (next.select && next.tagName === 'INPUT') try { next.select(); } catch (err) { /* 選べない欄 */ } }
+});
+// ---- 設定の目次：今見ているまとまりに印を付ける
+var setSpyObs = null;
+function settingsSpy() {
+  if (setSpyObs) { setSpyObs.disconnect(); setSpyObs = null; }
+  var nav = document.querySelector('.setnav');
+  if (!nav || !window.IntersectionObserver) return;
+  var btns = {}, ids = [];
+  nav.querySelectorAll('[data-spy]').forEach(function (b) { btns[b.dataset.spy] = b; ids.push(b.dataset.spy); });
+  var seen = {}, idOf = function (el) { return el._spyId || el.id; };
+  setSpyObs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) { seen[idOf(en.target)] = en.isIntersecting; });
+    var cur = ids.filter(function (id) { return seen[id]; })[0];
+    if (!cur) return;
+    ids.forEach(function (id) { if (btns[id]) btns[id].classList.toggle('on', id === cur); });
+    var b = btns[cur];
+    if (b && isPhone() && nav.scrollTo) nav.scrollTo({ left: Math.max(0, b.offsetLeft - 16), behavior: MOTION_OK ? 'smooth' : 'auto' });
+  }, { rootMargin: '-80px 0px -55% 0px' });
+  ids.forEach(function (id) {
+    var el = $(id);
+    if (!el) return;
+    if (el.tagName === 'SPAN' && el.closest('section')) { el = el.closest('section'); el._spyId = id; }     // 「収集ツールの配布」は、目印の span の外の section を見る
+    setSpyObs.observe(el);
+  });
+}
 
 // ===========================================================================
 // 起動

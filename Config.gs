@@ -5,9 +5,9 @@
  * このファイルは「何を持つか」だけを書く。処理は書かない。
  * シートの列を足す時は SCHEMA に追記して「初期設定」を実行する（既存の列は消さない・並べ替えない）。
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.169.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Config.gs'] = '0.170.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
-const APP_VERSION = '0.169.0';
+const APP_VERSION = '0.170.0';
 
 // ---------------------------------------------------------------------------
 // 差し替え漏れの確かめ（v0.111.0）
@@ -15,18 +15,18 @@ const APP_VERSION = '0.169.0';
 //   ファイルを直したら、そのファイルの印と、ここの版を一緒に上げる（Config.gs は毎回差し替える）。
 // ---------------------------------------------------------------------------
 const FILE_MANIFEST = {
-  'Admin.html': '0.169.0',
-  'AdminActions.html': '0.169.0',
-  'AdminCore.html': '0.169.0',
-  'AdminCss.html': '0.169.0',
-  'AdminMobile.html': '0.169.0',
-  'AdminModals.html': '0.168.0',
-  'AdminViews.html': '0.169.0',
+  'Admin.html': '0.170.0',
+  'AdminActions.html': '0.170.0',
+  'AdminCore.html': '0.170.0',
+  'AdminCss.html': '0.170.0',
+  'AdminMobile.html': '0.170.0',
+  'AdminModals.html': '0.170.0',
+  'AdminViews.html': '0.170.0',
   'Alerts.gs': '0.169.0',
   'Api.gs': '0.169.0',
   'Auth.gs': '0.138.0',
   'Code.gs': '0.169.0',
-  'Config.gs': '0.169.0',
+  'Config.gs': '0.170.0',
   'Db.gs': '0.138.0',
   'Portal.gs': '0.148.0',
   'Portal.html': '0.164.0',

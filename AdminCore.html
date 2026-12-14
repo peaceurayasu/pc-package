@@ -2,7 +2,7 @@
 'use strict';
 // v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
 var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
-var FILE_VERSION_ADMINCORE = '@file-version 0.169.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.170.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -314,6 +314,11 @@ var IMAGE_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+={0,2}$/;
 function safeImage(v) { return typeof v === 'string' && IMAGE_URL_RE.test(v) ? v : ''; }
 function currentLogo() { return safeImage(S.D ? S.D.logo : document.body.dataset.logo); }
 /** ログイン画面と上の帯に、ロゴと会社名を出す */
+/** v0.170.0：説明文は普段は畳み、ラベルの横の「?」で開く（画面の文字を減らす） */
+function labelWithHint(id, label, hint) {
+  return '<label for="' + id + '">' + esc(label) + (hint ? '<button type="button" class="hint-i" data-act="hintToggle" aria-label="説明を見る" aria-expanded="false">?</button>' : '') + '</label>';
+}
+function hintHtml(hint) { return hint ? '<span class="note hint" hidden>' + esc(hint) + '</span>' : ''; }
 function showBrand() {
   var logo = currentLogo();
   ['loginLogo', 'brandLogo'].forEach(function (id) {
