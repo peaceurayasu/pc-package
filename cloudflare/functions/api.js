@@ -3,7 +3,16 @@
  * 管理画面（静的ページ）からの呼び出しを、GAS の doPost（?api=1）へ中継する。
  * GAS の URL はリポジトリに置かず、Pages の環境変数 GAS_URL に入れる。
  */
-const GAS_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+// Google Workspace のアカウントだと /a/macros/<ドメイン>/s/…/exec の形になる
+const GAS_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+function gasUrl(env) {
+  const raw = env && env.GAS_URL;
+  const v = String(raw || '').trim().replace(/^['"]|['"]$/g, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  if (!raw) return { error: 'GAS_URL が見つかりません。Worker の「設定」→「変数とシークレット」（ビルド変数ではない方）に入れてください。' };
+  if (/\/dev$/.test(v)) return { error: 'GAS_URL が「/dev」で終わっています。デプロイの「ウェブアプリ」の URL（/exec で終わる）を入れてください。' };
+  if (!GAS_RE.test(v)) return { error: 'GAS_URL の形が違います。https://script.google.com/macros/s/…/exec の形で入れてください。' };
+  return { url: v };
+}
 const MAX_BODY = 30 * 1024 * 1024; // 写真・PDFの添付を含むため大きめ（GAS側の上限に合わせる）
 
 function json(obj, status) {
@@ -15,8 +24,9 @@ function json(obj, status) {
 
 export async function onRequestPost(context) {
   const { request, env } = context;
-  const gas = String(env.GAS_URL || '').trim();
-  if (!GAS_RE.test(gas)) return json({ ok: false, error: 'server', message: 'GAS_URL が正しく設定されていません。' }, 500);
+  const g = gasUrl(env);
+  if (g.error) return json({ ok: false, error: 'server', message: g.error }, 500);
+  const gas = g.url;
 
   // 別のサイトから勝手に呼ばれないよう、同じサイトからの呼び出しだけを通す
   const origin = request.headers.get('Origin');
