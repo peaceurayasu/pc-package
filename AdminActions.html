@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.178.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -2315,7 +2315,7 @@ document.addEventListener('keydown', function (e) {
       layoutChanged();
     }
   }
-  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.picksearch) {
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.dataset && e.target.dataset.picksearch) {
     e.preventDefault();
     var only = e.target.parentNode.querySelectorAll('[data-pick]');
     if (only.length === 1) only[0].click();   // 候補が1件に絞れていたら、それを選ぶ
@@ -2677,6 +2677,7 @@ document.addEventListener('input', function (e) {
   if (!growRaf) growRaf = requestAnimationFrame(function () { growRaf = 0; var q2 = growQ; growQ = []; autoGrowList(q2); });
 });
 // ---- Enter で次の欄へ（保存は Ctrl+Enter／⌘+Enter、または「保存」ボタン）。変換中の Enter は使わない
+// v0.178.0：日付・日時の欄も次の欄へ（前は対象外で、Enter／スマホの「改行」でフォームが送られ、保存まで進んでしまうことがあった）
 var NEXT_SKIP = /^(checkbox|radio|file|submit|button|hidden|range|color|search)$/;
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
@@ -2687,10 +2688,10 @@ document.addEventListener('keydown', function (e) {
     if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
     return;
   }
-  if (e.defaultPrevented || e.shiftKey || e.altKey || t.tagName !== 'INPUT' || NEXT_SKIP.test(t.type) || t.dataset.datefmt || t.dataset.picksearch || t.getAttribute('list') ||
+  if (e.defaultPrevented || e.shiftKey || e.altKey || t.tagName !== 'INPUT' || NEXT_SKIP.test(t.type) || t.dataset.picksearch || t.getAttribute('list') ||
       t.getAttribute('role') === 'combobox' || t.getAttribute('aria-autocomplete') || t.closest('.cpick, .pick, [data-pick]')) return;
   var all = Array.prototype.filter.call(form.querySelectorAll('input, select, textarea'), function (x) {
-    return !x.disabled && !x.readOnly && x.type !== 'hidden' && !NEXT_SKIP.test(x.type) && x.offsetParent !== null;
+    return !x.disabled && !x.readOnly && x.type !== 'hidden' && !NEXT_SKIP.test(x.type) && x.tabIndex !== -1 && x.offsetParent !== null;
   });
   var i = all.indexOf(t);
   if (i === -1) return;

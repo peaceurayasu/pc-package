@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.177.0"; }
+:root { --file-version: "@file-version 0.178.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -857,6 +857,8 @@ tr:has(.pill.stale) > td:first-child { box-shadow: inset 4px 0 0 #e0a63a; }
 .datefield .datepicker { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; margin: 0; min-height: 0; font-size: 16px; }
 .datefield .datepicker::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
 .datefield .datepickwrap:hover .datepick { background: var(--brand-soft); }
+/* v0.178.0：指で押す端末は📅を 44px に（外すと文字の欄に当たってキーボードが出て、カレンダーが開かないように見えた） */
+@media (pointer: coarse) { .datefield .btn.small.datepick { min-width: 44px; min-height: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; } }
 /* v0.129.0：未完了のタイルは押せる（一覧の窓が開く） */
 button.mtile-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 button.mtile-btn:hover { border-color: var(--brand); background: var(--brand-soft); }

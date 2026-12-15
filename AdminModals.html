@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.178.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1991,6 +1991,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.t
     if (!pk.classList || !pk.classList.contains('datepicker')) return;
     var txt = pk.closest('.datefield') && pk.closest('.datefield').querySelector('[data-datefmt]');
     if (!txt) return;
+    if (ev === 'pointerdown') pk._touch = e.pointerType === 'touch' || e.pointerType === 'pen';
     normDateField(txt);
     var v = txt.classList.contains('bad') ? '' : String(txt.value || '');
     if (!v && pk.type === 'datetime-local') v = nowYmdHm();
@@ -1999,16 +2000,30 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.t
   }, true);
 });
 // カレンダーで選んだら、文字の欄に入れる
-document.addEventListener('change', function (e) {
-  var pk = e.target;
-  if (!pk.classList || !pk.classList.contains('datepicker')) return;
+function datePickApply(pk) {
   var box = pk.closest('.datefield'), txt = box && box.querySelector('[data-datefmt]');
   if (!txt || !pk.value) return;
-  txt.value = pk.value.replace('T', ' ');
+  var v = pk.value.replace('T', ' ');
+  if (txt.value === v) return;
+  txt.value = v;
   normDateField(txt);
   txt.dispatchEvent(new Event('input', { bubbles: true }));
   txt.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.addEventListener('change', function (e) {
+  var pk = e.target;
+  if (pk.classList && pk.classList.contains('datepicker')) datePickApply(pk);
 });
+// v0.178.0：スマホで、空の欄のカレンダーに最初から出ている日（今日）をそのまま「完了」にすると、
+//   値が変わっていないので change が来ず、欄が空のままだった（「稀に入力できない」）。
+//   タッチで開いたカレンダーを閉じた時、文字の欄が空なら、カレンダーの日を入れる（マウスで開いて何も選ばずに離れた時は入れない）
+document.addEventListener('blur', function (e) {
+  var pk = e.target;
+  if (!pk.classList || !pk.classList.contains('datepicker') || !pk._touch) return;
+  pk._touch = false;
+  var txt = pk.closest('.datefield') && pk.closest('.datefield').querySelector('[data-datefmt]');
+  if (txt && !String(txt.value).trim()) datePickApply(pk);
+}, true);
 
 // 保存の前に、変えたところを見せる種類（v0.30.0）
 var DIFF_KEYS = { device: 1, license: 1, customer: 1, repair: 1, rental: 1, loan: 1, maintenance: 1, staff: 0 };
