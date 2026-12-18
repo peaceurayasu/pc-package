@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.179.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -61,6 +61,8 @@ function modalExit(wrap) {
   var out = document.getElementById('modalsOut');
   var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!out || still || wrap.querySelector('iframe, video')) { wrap.remove(); return; }
+  // v0.182.0：消えるまでの間に、同じ窓をすぐ開き直しても、古い方の部品を拾わないように、ID を外しておく
+  Array.prototype.forEach.call(wrap.querySelectorAll('[id]'), function (e) { e.removeAttribute('id'); });
   out.appendChild(wrap);
   setTimeout(function () { wrap.remove(); }, 180);
 }

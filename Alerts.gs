@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.181.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.182.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -1238,7 +1238,7 @@ function getCalendarDrafts(params) {
     const events = r.events.map(function (e) {
       return { id: e.id, title: e.title, desc: e.desc, place: e.place, allDay: e.allDay, date: e.date, endDate: e.endDate, start: e.start, end: e.end, cal: e.cal };
     });
-    return { configured: true, from: from, to: to, events: events, truncated: r.truncated, missing: r.missing || [] };
+    return { configured: true, from: from, to: to, events: events, truncated: r.truncated, missing: r.missing || [], calendarName: r.name || '', own: own.length > 0 };
   });
 }
 

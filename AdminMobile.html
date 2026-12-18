@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMOBILE = '@file-version 0.181.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMOBILE = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // スマホの一覧（v0.16.0）
 //   スマホでは、数字のタイル・グラフ・Windows情報・Tips などのダッシュボードは出さない。
@@ -173,7 +173,7 @@ var PHONE_VIEWS = {
       (byCust ? pBody('cust', '顧客名・ふりがな・電話で探す', null) : pBody('dev', '利用者・機種・シリアル・顧客名で探す', null));
   },
   activities: function () {
-    return pHead('対応', 'activity', '対応を記録').replace('</div>', (calDraftOn() ? '<button type="button" class="btn small" data-act="calDrafts">📅 予定から</button>' : '') + '</div>') + pBody('act', '内容・顧客名・担当で探す', [['open', '未完了'], ['long', '止まっている'], ['month', '直近30日'], ['all', '全て']]) +
+    return pHead('対応', 'activity', '対応を記録').replace('</div>', (calDraftBtnOn() ? '<button type="button" class="btn small" data-act="calDrafts">📅 予定から</button>' : '') + '</div>') + pBody('act', '内容・顧客名・担当で探す', [['open', '未完了'], ['long', '止まっている'], ['month', '直近30日'], ['all', '全て']]) +
       '<p class="note">' + (S.D.activityTotal > S.D.activities.length ? 'スマホでは、完了していない対応と、直近90日の対応だけを読んでいます（軽くするため）。それより前は、顧客の画面か、パソコンの「対応」で見られます。' : '') + '</p>';
   },
   repairs: function () {
@@ -1730,7 +1730,7 @@ VIEWS.activities = function () {
   var rankIds = Object.keys(rank).sort(function (a, b) { return rank[b] - rank[a] || cmp(custName(a), custName(b)); }).slice(0, 8);
   return '<div class="head"><h1>対応</h1>' +
       '<button type="button" class="btn" data-act="printActs">印刷・PDFにする</button>' +
-      (calDraftOn() ? '<button type="button" class="btn" data-act="calDrafts">📅 予定から作る</button>' : '') +
+      (calDraftBtnOn() ? '<button type="button" class="btn" data-act="calDrafts">📅 予定から作る</button>' : '') +
       '<button type="button" class="btn primary" data-act="newRecord" data-key="activity">＋ 対応を記録</button></div>' +
     (pinned.length ? '<section class="panel pinbox" id="pinPanel"><h2><span class="ico">📌</span><span class="grow">ピン留めした対応</span><span class="sub">' + pinned.length + '件</span></h2>' +
         tableHtml('dashPins', [COL.actDate, COL.actCustomer, COL.actBody], pinned, { act: 'editRecord:activity', id: function (a) { return a['対応ID']; } }) + '</section>' : '') +

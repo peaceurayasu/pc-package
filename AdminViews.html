@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.180.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -822,6 +822,7 @@ function homePcHtml() {
       '<div class="hgrid4">' + HOME_PC_SUB.map(function (b) {
         return '<button type="button" class="hbtn small" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><b>' + b[2] + '</b></button>';
       }).join('') + '</div></div></section>' +
+    (calDraftBtnOn() ? '<button type="button" class="btn hmaker" data-act="calDrafts">📅 予定から対応を作る<span class="sub">Google カレンダーの予定から下書き</span><span class="grow"></span>›</button>' : '') +      // v0.182.0
     '<button type="button" class="btn hmaker" data-act="nav" data-view="makers">📞 メーカー窓口<span class="sub">サポートの電話・受付時間</span><span class="grow"></span>›</button>' +      // v0.142.0
     '<section class="panel" id="homeFind"><h2>探して直す</h2><div class="hpad">' +
       '<input type="search" id="homeQ" data-homeq="1" autocomplete="off" placeholder="機器・ライセンスを探す（利用者・シリアル・顧客名）" value="' + esc(S.homeQ || '') + '">' +
@@ -835,6 +836,7 @@ VIEWS.home = function () {
     '<div class="hgrid" id="homeBtns">' + HOME_BTNS.map(function (b) {
       return '<button type="button" class="hbtn' + (b[3] ? ' primary' : '') + '" data-act="quickNew" data-key="' + b[0] + '"><b>' + b[1] + '</b><span>' + b[2] + '</span></button>';
     }).join('') + '</div>' +
+    (calDraftBtnOn() ? '<button type="button" class="btn hmaker" data-act="calDrafts">📅 予定から対応を作る<span class="sub">Google カレンダーの予定から下書き</span><span class="grow"></span>›</button>' : '') +      // v0.182.0
     '<button type="button" class="btn hmaker" data-act="nav" data-view="makers">📞 メーカー窓口<span class="sub">サポートの電話・受付時間</span><span class="grow"></span>›</button>' +      // v0.142.0
     '<section class="panel" id="homeFind"><h2>探して直す</h2><div class="hpad">' +
       '<input type="search" id="homeQ" data-homeq="1" autocomplete="off" placeholder="機器・ライセンスを探す（利用者・シリアル・顧客名）" value="' + esc(S.homeQ || '') + '">' +

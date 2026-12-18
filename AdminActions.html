@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.181.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -593,6 +593,8 @@ function calDraftOn() {
   var st = (S.D && S.D.settings) || {};
   return !!(String(st['対応の下書きのカレンダーID'] || '').trim() || String(st['カレンダーID'] || '').trim());
 }
+/** 「予定から作る」のボタンを出すか（v0.182.0：カレンダーが未設定でも、管理者には出す。窓の中で設定の仕方を案内する） */
+function calDraftBtnOn() { return calDraftOn() || !!(S.D && S.D.me && S.D.me.isAdmin); }
 
 // @lazy-begin tools async:openSerialFind async:openProposals async:openCalDrafts async:calDraftShift async:calDraftMakeEl async:snGoNow async:snPickEl async:snAddEl async:propKindSet async:propOpenEl async:propCopyNow
 // ---- シリアルで機器を探す（v0.181.0）：ラベルのバーコード・QR をカメラで読む（読めない端末は文字で） ----
@@ -786,7 +788,7 @@ function calShiftDay(ymd, n) {
   var p = ymd.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + n);
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
-var calDraft = { day: '', list: [], cache: {} };
+var calDraft = { day: '', list: [], cache: {}, info: null };
 function openCalDrafts(day) {
   calDraft.day = day || todayLocal();
   if (!S.all) ensureGroups(['act']);
@@ -798,9 +800,16 @@ function openCalDrafts(day) {
   }
   drawCalDrafts();
 }
+function calDraftInfoHtml() {
+  var r = calDraft.info || {}, out = '';
+  if (r.calendarName) out += '<p class="note">読んだカレンダー：' + esc(r.calendarName) + (r.own ? '' : '（ミーティング用の「カレンダーID」）') + '</p>';
+  if (r.missing && r.missing.length) out += '<p class="note warn">見つからないカレンダーがあります：' + esc(r.missing.join('、')) + '。このGASを動かしているアカウントのカレンダー一覧に、そのカレンダーを追加してください（共有されただけでは読めません）。</p>';
+  return out;
+}
 function calDraftRowsHtml() {
-  if (!calDraft.list.length) return '<p class="empty">この日の予定はありません。</p>';
-  return calDraft.list.map(function (ev, i) {
+  if (!calDraft.list.length) return '<p class="empty">この日の予定はありません。</p>' + calDraftInfoHtml() +
+    '<p class="note">訪問の予定を別のカレンダーに入れている時は、設定の「予定から対応を作る」に、そのカレンダーのIDを入れてください。</p>';
+  return calDraftInfoHtml() + calDraft.list.map(function (ev, i) {
     var cid = calGuessCust(ev), made = calDraftMade(ev, cid);
     var time = ev.allDay ? '終日' : esc(ev.start) + (ev.end ? '〜' + esc(ev.end) : '');
     return '<div class="calrow' + (made ? ' done' : '') + '"><div class="calt">' + time + '</div><div class="calm"><b>' + esc(ev.title || '（名前なし）') + '</b>' +
@@ -816,7 +825,7 @@ function drawCalDrafts() {
   $('calDraftDate').textContent = calDayLabel(day);
   var show = function () { if ($('calDraftBody') && calDraft.day === day) $('calDraftBody').innerHTML = calDraftRowsHtml(); };
   var hit = calDraft.cache[day];
-  if (hit && Date.now() - hit.at < 120000) { calDraft.list = hit.events; show(); return; }
+  if (hit && Date.now() - hit.at < 120000) { calDraft.list = hit.events; calDraft.info = hit.info; show(); return; }
   body.innerHTML = '<p class="empty">予定を読んでいます…</p>';
   call('getCalendarDrafts', { from: day, to: day }, true).then(function (r) {
     if (calDraft.day !== day || !$('calDraftBody')) return;
@@ -824,11 +833,16 @@ function drawCalDrafts() {
       $('calDraftBody').innerHTML = '<p class="empty">カレンダーがまだ設定されていません。' + (S.D.me.isAdmin ? '設定の「予定から対応を作る」に、カレンダーIDを入れてください。' : '管理者に設定を頼んでください。') + '</p>';
       return;
     }
-    calDraft.cache[day] = { at: Date.now(), events: r.events || [] };
+    calDraft.cache[day] = { at: Date.now(), events: r.events || [], info: r };
     calDraft.list = r.events || [];
+    calDraft.info = r;
     show();
   }).catch(function (e) {
-    if (calDraft.day === day && $('calDraftBody')) $('calDraftBody').innerHTML = '<p class="empty">' + esc((e && e.message) || '予定を読めませんでした。') + '</p>';
+    if (calDraft.day !== day || !$('calDraftBody')) return;
+    var msg = (e && e.message) || '予定を読めませんでした。';
+    // v0.182.0：画面だけ新しくなって、サーバー（GAS）がまだ古い時
+    if (/使えない呼び出し/.test(msg)) msg = 'サーバー（GAS）が、まだこの機能の入っていない版です。v0.182.0 のファイルに差し替えたあと、「デプロイを管理」→ 鉛筆 →「新しいバージョン」で更新してください（差し替えるだけでは変わりません）。';
+    $('calDraftBody').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
   });
 }
 
@@ -1188,7 +1202,7 @@ var ACT = {
     openModal('<header><h2>記録する' + (c ? ' <span class="sub">' + esc(c['顧客名']) + '</span>' : '') + '</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
       '<div class="body"><div class="sheet-list">' +
       item('activity', '対応を記録', '訪問・リモート・電話などの対応', true) +
-      (calDraftOn() ? '<button type="button" class="btn" data-act="calDrafts">📅 予定から対応を作る<span>Google カレンダーの予定から下書き</span></button>' : '') +
+      (calDraftBtnOn() ? '<button type="button" class="btn" data-act="calDrafts">📅 予定から対応を作る<span>Google カレンダーの予定から下書き</span></button>' : '') +
       item('repair', '修理を受け付け', '預かった機器と状況') +
       item('maintenance', '保守を記録', '定期保守・スポット保守の実施') +
       item('license', 'ライセンスを追加', '製品名・数量・有効期限') +
