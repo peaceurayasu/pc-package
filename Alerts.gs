@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.180.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -415,18 +415,34 @@ function getAlerts(params) {
 }
 
 /**
+ * 今の要対応（判定値つき）を、部品の控えから作る（v0.180.0）。
+ *   ロックの中では控えを使わないので、ロックの前に呼ぶ。要対応の中身は「対応済み」のシートを使わないので、書く前に作ってよい。
+ */
+function alertsFromCache_() {
+  cachePrime_();
+  const parts = bootParts_(ALERT_PART_NAMES);
+  let raw = [];
+  ALERT_PART_NAMES.forEach(function (name) { raw = raw.concat(parts[name] || []); });
+  return finishAlerts_(raw, getSettings_());
+}
+
+/**
  * アラートを「対応済み」にする。
+ *   v0.180.0：前は、要対応を控えを使わずに2回作り直していて（ロックの中で）、押してから返事まで長く待たせていた。
+ *   今は、控えから1回だけ作り、ロックの中では「対応済み」の行を書くだけにする。返す一覧は、書いた値から作る（読み直さない）。
  * @param {{token:string, key:string}} params
  */
 function resolveAlert(params) {
   return api_(function () {
     const p = params || {};
     const me = requireSession_(p.token);
+    const alerts = alertsFromCache_();
+    const alert = alerts.filter(function (a) { return a.key === String(p.key); })[0];
+    if (!alert) throw appError_('notfound', 'そのアラートは、もう出ていません。');
     return withLock_(function () {
-      const alert = computeAlerts_().filter(function (a) { return a.key === String(p.key); })[0];
-      if (!alert) throw appError_('notfound', 'そのアラートは、もう出ていません。');
       const now = nowStamp_();
-      const state = alertStates_()[alert.key];
+      const states = alertStates_();
+      const state = states[alert.key];
       if (state) {
         updateRecord_(SHEET_ALERTS, state._row, { '判定値': alert.sig, '対応済み日時': now, '対応者': me.name });
       } else {
@@ -435,8 +451,9 @@ function resolveAlert(params) {
           '判定値': alert.sig, '初回検知日時': now, '対応済み日時': now, '対応者': me.name
         });
       }
+      states[alert.key] = { '判定値': alert.sig, '対応済み日時': now, '対応者': me.name };
       logAudit_('アラート対応済み', alert.key, alert.customerId, alertLabel_(alert.category), '', alert.title + ' ' + alert.detail, me.name);
-      return { alerts: alertsForClient_() };
+      return { alerts: alertsToClient_(alerts, states, getSettings_(), todayYmd_()) };
     });
   });
 }
@@ -449,12 +466,15 @@ function unresolveAlert(params) {
   return api_(function () {
     const p = params || {};
     const me = requireSession_(p.token);
+    const alerts = alertsFromCache_();
     return withLock_(function () {
-      const state = alertStates_()[String(p.key)];
+      const states = alertStates_();
+      const state = states[String(p.key)];
       if (!state || !state['対応済み日時']) throw appError_('notfound', 'そのアラートは、対応済みになっていません。');
       updateRecord_(SHEET_ALERTS, state._row, { '対応済み日時': '', '対応者': '' });
+      states[String(p.key)] = { '判定値': state['判定値'], '対応済み日時': '', '対応者': '' };
       logAudit_('アラート対応済みの取り消し', state['キー'], state['顧客ID'], alertLabel_(state['カテゴリ']), '', '', me.name);
-      return { alerts: alertsForClient_() };
+      return { alerts: alertsToClient_(alerts, states, getSettings_(), todayYmd_()) };
     });
   });
 }

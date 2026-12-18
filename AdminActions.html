@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.179.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.180.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -588,6 +588,46 @@ function setFormChoice(form, name, value) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 /** 窓が開いていたら、閉じた時に描き直す。開いていなければ、すぐ描き直す */
+// ---- 要対応の「対応済み」（v0.180.0：先に画面で変えて、保存は裏で） ----
+var alertPend = {};      // 返事待ちのキー → 付けた状態（別の返事が先に来ても、押したほうを残す）
+function alertRedraw() {
+  reindex();
+  keepScroll(render);
+  var sb = $('pAlertSheetBody'); if (sb) sb.innerHTML = pAlertSheetInner();
+}
+function alertMark(a, on) {
+  a.resolved = on;
+  a.resolvedAt = on ? (a.resolvedAt || nowYmdHm()) : '';
+  a.resolvedBy = on ? (a.resolvedBy || S.D.me.name || '') : '';
+}
+function alertsFromServer(list) {
+  (list || []).forEach(function (a) { if (alertPend[a.key] !== undefined && a.resolved !== alertPend[a.key]) alertMark(a, alertPend[a.key]); });
+  S.alerts = list; S.alertsStale = false;
+}
+function alertToggle(key, on) {
+  var a = (S.alerts || []).filter(function (x) { return x.key === key; })[0];
+  if (!a || alertPend[key] !== undefined) return;
+  var snap = { resolved: a.resolved, resolvedAt: a.resolvedAt, resolvedBy: a.resolvedBy }, tok = S.token;
+  alertPend[key] = on;
+  alertMark(a, on);
+  alertRedraw();
+  toast(on ? '対応済みにしました' : '要対応に戻しました');
+  call(on ? 'resolveAlert' : 'unresolveAlert', { key: key }).then(function (r) {
+    delete alertPend[key];
+    if (!S.D || S.token !== tok) return;
+    alertsFromServer(r.alerts);
+    alertRedraw();
+  }).catch(function (e) {
+    delete alertPend[key];
+    if (!S.D || S.token !== tok) return;
+    var b = (S.alerts || []).filter(function (x) { return x.key === key; })[0] || a;
+    b.resolved = snap.resolved; b.resolvedAt = snap.resolvedAt; b.resolvedBy = snap.resolvedBy;
+    if (e && e.error === 'notfound') S.alertsStale = true;
+    alertRedraw();
+    failToast(e);
+  });
+}
+
 function softRender() {
   if ($('modals').children.length) S.renderPending = true; else render();
 }
@@ -1771,12 +1811,17 @@ var ACT = {
       }).catch(failToast);
     });
   },
+  // v0.180.0：先に画面を変えて、保存は裏で（だめなら元に戻す）
   toggleAttachment: function (el) {
-    el.disabled = true;
-    call('setAttachmentVisible', { id: el.dataset.id, visible: !el.dataset.on }).then(function (r) {
+    var id = el.dataset.id, vis = !el.dataset.on;
+    var rec = S.files && S.files.list.filter(function (a) { return a['添付ID'] === id; })[0];
+    var before = rec ? rec['お客様に見せる'] : null;
+    var redraw = function () { var box = $('filesBox'); if (box) box.innerHTML = filesBoxHtml(); };
+    if (rec) { rec['お客様に見せる'] = vis ? 'はい' : 'いいえ'; redraw(); } else el.disabled = true;
+    call('setAttachmentVisible', { id: id, visible: vis }).then(function (r) {
       if (S.files) upsert(S.files.list, '添付ID', r.attachment);
-      $('filesBox').innerHTML = filesBoxHtml();
-    }).catch(function (e) { el.disabled = false; failToast(e); });
+      redraw();
+    }).catch(function (e) { if (rec) rec['お客様に見せる'] = before; redraw(); el.disabled = false; failToast(e); });
   },
   deleteAttachment: function (el) {
     var id = el.dataset.id;
@@ -1924,21 +1969,28 @@ var ACT = {
   },
   winInfoShow: function (el) {
     var id = el.dataset.id, next = el.dataset.on ? 'いいえ' : 'はい';
-    el.disabled = true;
+    // v0.180.0：先に画面を変えて、保存は裏で（だめなら元に戻す）
+    var rec = (S.D.wininfo || []).filter(function (w) { return w['情報ID'] === id; })[0];
+    var before = rec ? rec['顧客に見せる'] : null;
+    if (rec) { rec['顧客に見せる'] = next; keepScroll(render); } else el.disabled = true;
+    toast(next === 'はい' ? 'お客様ページに出します' : '社内だけにしました');
     call('saveWinInfo', { data: { '情報ID': id, '顧客に見せる': next } }, true).then(function (r) {
       upsert(S.D.wininfo, '情報ID', r.record);
-      toast(next === 'はい' ? 'お客様ページに出します' : '社内だけにしました');
-      render();
-    }).catch(function (e) { el.disabled = false; failToast(e); });
+      softRender();
+    }).catch(function (e) { if (rec) rec['顧客に見せる'] = before; keepScroll(render); failToast(e); });
   },
   winInfoPin: function (el) {
     var id = el.dataset.id, pin = !el.dataset.on;
-    el.disabled = true;
+    // v0.180.0：先に画面を変えて、保存は裏で（だめなら元に戻す）
+    var before = (S.D.wininfoPins || []).slice();
+    var rest = before.filter(function (x) { return x !== id; });
+    S.D.wininfoPins = pin ? [id].concat(rest) : rest;
+    keepScroll(render);
+    toast(pin ? 'ピン留めしました（一番上に出しつづけます）' : 'ピンを外しました');
     call('pinWinInfo', { id: id, pin: pin }, true).then(function (r) {
       S.D.wininfoPins = r.pins || [];
-      toast(pin ? 'ピン留めしました（一番上に出しつづけます）' : 'ピンを外しました');
-      render();
-    }).catch(function (e) { el.disabled = false; failToast(e); });
+      softRender();
+    }).catch(function (e) { S.D.wininfoPins = before; keepScroll(render); failToast(e); });
   },
   winInfoPaste: function () {
     openModal('<header><h2>Windows情報をまとめて貼り付け</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
@@ -1997,16 +2049,9 @@ var ACT = {
     }
   },
   alertDone: function () { S.q['alert.done'] = q('alert.done') === '1' ? '' : '1'; render(); },
-  resolveAlert: function (el) {
-    el.disabled = true;
-    call('resolveAlert', { key: el.dataset.key }).then(function (r) { setAlerts(r.alerts); toast('対応済みにしました'); var sb = $('pAlertSheetBody'); if (sb) sb.innerHTML = pAlertSheetInner(); })
-      .catch(function (e) { el.disabled = false; failToast(e); if (e && e.error === 'notfound') { S.alertsStale = true; render(); } });
-  },
-  unresolveAlert: function (el) {
-    el.disabled = true;
-    call('unresolveAlert', { key: el.dataset.key }).then(function (r) { setAlerts(r.alerts); toast('要対応に戻しました'); })
-      .catch(function (e) { el.disabled = false; failToast(e); });
-  },
+  // v0.180.0：押したらすぐ画面で「対応済み」にして、保存は裏で待つ（前は、サーバーの返事まで数秒待たせていた）。だめなら元に戻す
+  resolveAlert: function (el) { alertToggle(el.dataset.key, true); },
+  unresolveAlert: function (el) { alertToggle(el.dataset.key, false); },
   openAlert: function (el) {
     var a = S.alerts.filter(function (x) { return x.key === el.dataset.id; })[0];
     if (!a) return;
@@ -2140,11 +2185,16 @@ var ACT = {
       S.D.allocations.push(r.allocation); reindex(); refreshAlloc(); refreshPartSoon('license');
     }).catch(function (e) { el.disabled = false; failToast(e); });
   },
+  // v0.180.0：先に画面から外して、保存は裏で（だめなら元に戻す）
   removeAlloc: function (el) {
-    el.disabled = true;
-    call('removeAllocation', { allocationId: el.dataset.id }).then(function (r) {
-      S.D.allocations = S.D.allocations.filter(function (a) { return a['割当ID'] !== r.id; }); reindex(); refreshAlloc(); refreshPartSoon('license');
-    }).catch(function (e) { el.disabled = false; failToast(e); });
+    var id = el.dataset.id, gone = S.D.allocations.filter(function (a) { return a['割当ID'] === id; });
+    S.D.allocations = S.D.allocations.filter(function (a) { return a['割当ID'] !== id; }); reindex(); refreshAlloc();
+    call('removeAllocation', { allocationId: id }).then(function () {
+      refreshPartSoon('license');
+    }).catch(function (e) {
+      if (gone.length && !S.D.allocations.some(function (a) { return a['割当ID'] === id; })) S.D.allocations = S.D.allocations.concat(gone);
+      reindex(); refreshAlloc(); failToast(e);
+    });
   },
 
   revealCred: function (el) {
@@ -2190,10 +2240,14 @@ var ACT = {
   showPortalUrl: function () { call('getPortalUrl', { customerId: S.customerId }).then(showPortalUrl).catch(failToast); },
   copyPortalUrl: function () { copyText($('portalUrlText').textContent); },
 
+  // v0.180.0：先に画面を変えて、保存は裏で（だめなら元に戻す）
   toggleOption: function (el) {
-    call('setOptionActive', { category: el.dataset.cat, value: el.dataset.value, active: el.dataset.active !== '1' }).then(function (r) {
+    var cat = el.dataset.cat, val = el.dataset.value, on = el.dataset.active !== '1';
+    var o = ((S.D.options || {})[cat] || []).filter(function (x) { return x.value === val; })[0];
+    if (o) { o.active = on; keepScroll(render); }
+    call('setOptionActive', { category: cat, value: val, active: on }).then(function (r) {
       S.D.options = r.options; keepScroll(render);
-    }).catch(failToast);
+    }).catch(function (e) { if (o) { o.active = !on; keepScroll(render); } failToast(e); });
   },
   newStaff: function () { openStaffForm(null); },
   editStaff: function (el) { openStaffForm((S.staff || []).filter(function (s) { return s['スタッフID'] === el.dataset.id; })[0]); },

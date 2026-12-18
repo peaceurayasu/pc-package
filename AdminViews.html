@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.177.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.180.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -390,7 +390,7 @@ function loadAlerts() {
     if (!$('modals').children.length && (S.view === 'customers' || S.view === 'customer')) render();
   }).catch(function () { S.alertsLoading = false; });
 }
-function setAlerts(list) { S.alerts = list; S.alertsStale = false; reindex(); render(); }
+function setAlerts(list) { alertsFromServer(list); reindex(); render(); }   // v0.180.0：返事待ちの「対応済み」は、押した状態のまま
 function openAlerts() { return S.alerts.filter(function (a) { return !a.resolved; }); }
 // PC管理（と、その顧客の一覧の件数）に出す要対応。レンタルの返却・修理の長期化・対応の保留は、
 // レンタル・修理履歴・対応履歴の画面で見るので、PC管理には出さない（v0.27.0）。顧客の画面では全部出す
