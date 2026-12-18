@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.178.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.179.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1536,7 +1536,9 @@ function fieldHtml(key, f, value, ctx) {
       input = '<input type="hidden" name="' + name + '" value="' + esc(value) + '"><input type="text" id="' + id + '" value="' + esc(custName(value)) + '" disabled>';
     } else {
       input = '<div class="picker"><input type="hidden" name="' + name + '" value="' + esc(value) + '">' +
-        '<div class="picked"' + (value ? '' : ' hidden') + '><b>' + esc(custName(value)) + '</b><button type="button" class="btn small" data-act="pickerClear">変える</button></div>' +
+        '<div class="picked"' + (value ? '' : ' hidden') + '><b>' + esc(custName(value)) + '</b><button type="button" class="btn small" data-act="pickerClear">変える</button>' +
+        // v0.179.0：登録済みの機器は、管理者なら「仮受付（未割り当て）」に戻せる（顧客を選び間違えた時など）
+        (key === 'device' && !ctx.isNew && S.D.me.isAdmin ? '<button type="button" class="btn small" data-act="devToPending"' + (isPendingCust(value) ? ' hidden' : '') + '>未割り当てに戻す</button>' : '') + '</div>' +
         '<div class="pick-search"' + (value ? ' hidden' : '') + '><input type="search" id="' + id + '" placeholder="顧客名・ふりがなで探す" data-picksearch="1" autocomplete="off">' +
         '<div class="pick-list">' + pickListHtml('') + '</div></div></div>';
     }
@@ -1791,7 +1793,7 @@ function openForm(key, rec, preset) {
     var value = rec ? rec[f.name] : (preset && preset[f.name] !== undefined ? preset[f.name] : fieldDefault(f));
     // v0.133.0：対応を新しく記録する時は、開始日時に今の日時を入れておく
     if (isNew && key === 'activity' && f.name === '開始日時' && !value) value = nowYmdHm();
-    return fieldHtml(key, f, value === undefined ? '' : value, { seq: seq, i: fields.indexOf(f), lockCustomer: lockCustomer, lockRental: key === 'loan' && (!isNew || !!(preset && preset.lockRental)) });
+    return fieldHtml(key, f, value === undefined ? '' : value, { seq: seq, i: fields.indexOf(f), isNew: isNew, lockCustomer: lockCustomer, lockRental: key === 'loan' && (!isNew || !!(preset && preset.lockRental)) });
   };
   // よく使う項目だけ先に出し、残りは「詳しい項目」にたたむ（編集の時は最初から開く）
   var hasQuick = fields.some(function (f) { return f.quick; });
@@ -2322,7 +2324,10 @@ function submitRecordForm(form, next) {
         if (form._draftId) draftDropId(form._draftId);
         toast('変更はありません'); closeModal(form); return;
       }
-      var moveNote = key === 'device' && changes.some(function (c) { return c.label === (FIELD_LABEL['顧客ID'] || '顧客ID') || c.label === '顧客'; }) ? '\n\n※この機器の対応・修理・保守の記録、認証情報、写真も一緒に新しい顧客へ移ります。ライセンスの割当は外れます。\n収集ツールのAPIトークンも、新しい顧客のものに入れ替えてください。' : '';
+      var moveNote = key === 'device' && changes.some(function (c) { return c.label === (FIELD_LABEL['顧客ID'] || '顧客ID') || c.label === '顧客'; }) ? (isPendingCust(data['顧客ID'])
+        // v0.179.0：仮受付に戻す時の案内
+        ? '\n\n※この機器の対応・修理・保守の記録、認証情報、写真も一緒に「仮受付（未割り当て）」へ移ります。ライセンスの割当は外れます。\n顧客を選び直すまで、要対応に「仮受付」として出ます。'
+        : '\n\n※この機器の対応・修理・保守の記録、認証情報、写真も一緒に新しい顧客へ移ります。ライセンスの割当は外れます。\n収集ツールのAPIトークンも、新しい顧客のものに入れ替えてください。') : '';
       if (changes.length && confirmNeeded(key, changes, moveNote, extra)) {
         confirmDialog('この内容で保存しますか', changes.map(function (c) { return '■ ' + c.label + '\n　' + c.before + '\n　→ ' + c.after; }).join('\n') + moveNote, '保存する', false, '戻って直す').then(function (yes) {
           if (!yes || !form.isConnected) return;

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.178.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.179.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -1844,6 +1844,28 @@ var ACT = {
   },
   showReceive: function () { call('getReceiveInfo', { customerId: S.customerId }).then(showReceiveInfo).catch(failToast); },
   copyById: function (el) { var t = $(el.dataset.target); if (t) copyText(t.textContent); },
+  // v0.179.0：機器の顧客を「仮受付（未割り当て）」に戻す（欄に入れるだけ。「保存」で、対応・修理なども一緒に移る）
+  devToPending: function (el) {
+    var picker = el.closest('.picker'), form = el.closest('form');
+    var put = function (cid) {
+      picker.querySelector('input[type="hidden"]').value = cid;
+      picker.querySelector('.picked b').textContent = custName(cid);
+      el.hidden = true;
+      clearFormMsg(form);
+      Array.prototype.forEach.call(form.querySelectorAll('select[data-dep]'), function (sel) { sel.dataset.touched = '1'; });
+      refreshDependents(form);
+      toast('顧客を「' + PENDING_NAME + '」にしました。「保存」で戻ります');
+    };
+    var pend = S.D.customers.filter(function (c) { return c['顧客名'] === PENDING_NAME; })[0];
+    if (pend) { put(pend['顧客ID']); return; }
+    // まだ仮受付の顧客が無い時は、サーバーで作ってもらう
+    el.disabled = true;
+    call('ensurePendingCustomer', {}).then(function (r) {
+      el.disabled = false;
+      upsert(S.D.customers, '顧客ID', r.customer); reindex();
+      if (form.isConnected) put(r.customer['顧客ID']);
+    }).catch(function (e) { el.disabled = false; failToast(e); });
+  },
   pickerClear: function (el) {
     var picker = el.closest('.picker'), form = el.closest('form');
     picker.querySelector('input[type="hidden"]').value = '';
@@ -2256,6 +2278,7 @@ document.addEventListener('click', function (e) {
     picker.querySelector('.picked b').textContent = custName(pick.dataset.pick);
     picker.querySelector('.picked').hidden = false;
     picker.querySelector('.pick-search').hidden = true;
+    var toPend = picker.querySelector('[data-act="devToPending"]'); if (toPend) toPend.hidden = isPendingCust(pick.dataset.pick);
     clearFormMsg(pform);
     Array.prototype.forEach.call(pform.querySelectorAll('select[data-dep]'), function (sel) { sel.dataset.touched = '1'; });
     refreshDependents(pform);

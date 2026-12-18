@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.179.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -70,7 +70,7 @@ function guessDeviceKind_(batteryText, options) {
 }
 
 /** 「仮受付（未割り当て）」の顧客のID。無ければ作る（withLock_ の中で呼ぶ） */
-function pendingCustomerId_() {
+function pendingCustomerId_(actor) {
   return withLock_(function () {
     const found = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return c['顧客名'] === PENDING_CUSTOMER_NAME; })[0];
     if (found) return String(found['顧客ID']);
@@ -80,8 +80,21 @@ function pendingCustomerId_() {
       '顧客ID': id, '顧客名': PENDING_CUSTOMER_NAME, '状態': '有効', '保守契約': 'なし',
       '備考': 'トークンなしで届いたPCの置き場。機器を開いて、顧客を選び直して振り分ける。', '登録日時': now, '更新日時': now
     });
-    logAudit_('顧客自動登録', id, id, '', '', PENDING_CUSTOMER_NAME, '収集ツール（トークンなし）');
+    logAudit_('顧客自動登録', id, id, '', '', PENDING_CUSTOMER_NAME, actor || '収集ツール（トークンなし）');
     return id;
+  });
+}
+
+/**
+ * 機器を「仮受付（未割り当て）」に戻す時に使う、仮受付の顧客を返す（無ければ作る。管理者・v0.179.0）。
+ *   戻す処理そのものは、ふつうの「機器の顧客を移す」（moveDevice）で行う。
+ * @param {{token:string}} params
+ */
+function ensurePendingCustomer(params) {
+  return api_(function () {
+    const me = requireSession_((params || {}).token, true);
+    const id = pendingCustomerId_(me.name);
+    return { customer: toClient_('customer', findById_(SHEET_CUSTOMERS, '顧客ID', id)), warm: SHEET_CUSTOMERS };
   });
 }
 

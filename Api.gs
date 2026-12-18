@@ -1,4 +1,4 @@
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Api.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Api.gs'] = '0.179.0';   // このファイルの版（差し替え漏れの確かめ）
 /**
  * Api.gs … 管理画面を Cloudflare Pages などの別のサイトから出す時の入口（v0.169.0）
  *
@@ -15,7 +15,7 @@ const ADMIN_API_FNS = [
   'addAllocation', 'addOption', 'changeMyPassword', 'convertProject', 'createLayout', 'deleteActivity', 'deleteAttachment',
   'deleteCredential', 'deleteDevice', 'deleteLayout', 'deleteLicense', 'deleteLoan', 'deleteMaintenance', 'deleteMaker',
   'deleteMemo', 'deleteNetDevice', 'deleteNotice', 'deleteProject', 'deleteRental', 'deleteRepair', 'deleteSalesLog',
-  'deleteWinInfo', 'getAlerts', 'getAuditLog', 'getBootstrap', 'getCalendarWeek', 'getChanges', 'getDeviceDiagnostics',
+  'deleteWinInfo', 'ensurePendingCustomer', 'getAlerts', 'getAuditLog', 'getBootstrap', 'getCalendarWeek', 'getChanges', 'getDeviceDiagnostics',
   'getDiagReport', 'getDiagReportPdf', 'getLayout', 'getMonthlyReport', 'getPhoto', 'getPortalUrl', 'getReceiveInfo',
   'getShellInfo', 'getToolRelease', 'getViewChanges', 'importWinInfo', 'issuePortalToken', 'issueReceiveToken', 'linkScanFiles',
   'listActivities', 'listAttachments', 'listCredentials', 'listLayouts', 'listNetDevices', 'listPhotos', 'listScanFiles',
