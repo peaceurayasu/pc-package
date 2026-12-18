@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINMODALS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINMODALS = '@file-version 0.185.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 重ねる窓
 // ===========================================================================
@@ -1509,6 +1509,7 @@ function fieldHtml(key, f, value, ctx) {
   var id = 'f' + ctx.seq + '_' + ctx.i;
   var name = esc(f.name);
   var label = f.label || FIELD_LABEL[f.name] || f.name;
+  if (f.type === 'hidden') return '<input type="hidden" name="' + name + '" value="' + esc(value) + '">';
   // v0.142.0：「はい／いいえ」をチェックで入れる項目（対応のピン留め・会議で共有）。値は隠した欄に「はい」「いいえ」で持つ
   if (f.type === 'yesno' && f.check) {
     var on = String(value === '' || value === undefined || value === null ? (f.def || 'いいえ') : value) === 'はい';
@@ -1738,7 +1739,7 @@ function previewRecord(key, rec) {
   if (!schema || !rec) return null;
   if (!S.all) ensureGroups(groupsForKey(key));
   var id = rec[schema.idField] || '';
-  var fields = schema.fields.filter(function (f) { return !f.adminOnly || S.D.me.isAdmin; });      // 見るだけの窓は、前に入れた「ひとこと」も出す（値がある時だけ）
+  var fields = schema.fields.filter(function (f) { return (!f.adminOnly || S.D.me.isAdmin) && f.type !== 'hidden'; });      // 見るだけの窓は、前に入れた「ひとこと」も出す（値がある時だけ）
   var show = function (f) {
     var v = rec[f.name];
     if (v === undefined || v === null || v === '') return '';
@@ -1789,6 +1790,10 @@ function openForm(key, rec, preset) {
   var seq = ++formSeq;
   // v0.127.0：「ひとこと」はやめた（吹き出しは「備考」を出す）。シートの列と、入っている値はそのまま残す
   var fields = schema.fields.filter(function (f) { return (!f.adminOnly || S.D.me.isAdmin) && f.name !== 'ひとこと'; });
+  // v0.185.0：窓に出さない項目（予定ID など）は、隠した欄で持つだけ
+  var hiddenF = fields.filter(function (f) { return f.type === 'hidden'; });
+  fields = fields.filter(function (f) { return f.type !== 'hidden'; });
+  var hiddenHtml = hiddenF.map(function (f) { var v = rec ? rec[f.name] : (preset && preset[f.name] !== undefined ? preset[f.name] : ''); return '<input type="hidden" name="' + esc(f.name) + '" value="' + esc(v === undefined || v === null ? '' : v) + '">'; }).join('');
   // 機器の顧客は、管理者なら編集の窓でも変えられる（保存すると、対応・修理・保守なども一緒に移る。v0.55.0）
   var lockCustomer = (!isNew && ((key === 'device' && !S.D.me.isAdmin) || key === 'license' || key === 'credential')) || !!(preset && preset.lockCustomer);
   var one = function (f) {
@@ -1802,7 +1807,7 @@ function openForm(key, rec, preset) {
   var quick = fields.filter(function (f) { return !hasQuick || f.quick; });
   var rest = fields.filter(function (f) { return hasQuick && !f.quick; });
   var html = (key === 'activity' && isNew ? '<div class="row sameprev"><button type="button" class="btn small" data-act="sameAsLast" title="同じ顧客の前回の対応から、受付方法・種別・機器・現場名などを入れます">↺ 前回と同じ</button></div>' : '') +
-    '<div class="grid2">' + quick.map(one).join('') + '</div>' +
+    '<div class="grid2">' + quick.map(one).join('') + '</div>' + hiddenHtml +
     (rest.length ? '<details class="rest"' + (isNew ? '' : ' open') + '><summary>詳しい項目（' + rest.map(function (f) { return f.label || FIELD_LABEL[f.name] || f.name; }).slice(0, 3).join('・') + ' など）</summary><div class="grid2">' + rest.map(one).join('') + '</div></details>' : '');
   var id = rec ? rec[schema.idField] : '';
   var canDelete = !isNew && S.D.me.isAdmin && DELETE_FN[key] && (key !== 'device' || isPendingCust(rec && rec['顧客ID']));   // 機器は、仮受付のものだけ消せる（v0.64.0）
@@ -2141,7 +2146,7 @@ function confirmNeeded(key, changes, moveNote, extra) {
 function recordChanges(key, orig, data) {
   var out = [];
   S.D.schema[key].fields.forEach(function (f) {
-    if (f.type === 'secret' || !Object.prototype.hasOwnProperty.call(data, f.name)) return;
+    if (f.type === 'secret' || f.type === 'hidden' || !Object.prototype.hasOwnProperty.call(data, f.name)) return;
     var b = orig[f.name], a = data[f.name];
     if (f.type === 'multi' && !Array.isArray(b)) b = String(b || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
     // 空の古い値は、窓に出していた形（はい／いいえ の「いいえ」、必須の選択の最初の値）として比べる
@@ -2487,7 +2492,7 @@ function submitRecordForm(form, next) {
   var saveT0 = Date.now();
   var saveTok = S.token;
   // v0.126.0：窓はもう閉じて一覧にも出しているので、返事を待つ間も画面は止めない（「保存中…」で操作できなくなっていた）
-  var sendNow = function () { return callSave(SAVE_FN[key], cred ? { data: data, cred: cred } : { data: data }).then(function (r) {
+  var sendNow = function () { return callSave(SAVE_FN[key], cred ? { data: data, cred: cred } : { data: data }, { label: schema.label, did: draftId, key: key }).then(function (r) {
     if (draftId) { draftDropId(draftId); delete S.sending[draftId]; }     // 保存できたので、下書き（保存の途中）は先に消す
     // v0.135.0：「続きから」を使わずに入れ直した時の、同じ記録の古い下書きも消す（新しい記録は、同じ顧客のもの）
     if (S.D && S.token === saveTok) draftDropSameAs(key, before ? id : '', data['顧客ID'] || '', draftId);
@@ -2540,8 +2545,8 @@ function submitRecordForm(form, next) {
       if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });
     }
   }); };
-  // v0.171.0：電波が無い時は、送らずに預かる（下書き「保存の途中」にも残っている）。つながったら送る
-  if (typeof offlineQueueAdd === 'function' && offlineQueueAdd(sendNow, schema.label)) return;
+  // v0.185.0：電波が無い時も、そのまま送る（callSave が端末に控えて、つながったら同じ reqId で送る）
+  if (typeof offlineNow === 'function' && offlineNow()) toast('電波が無いので、この端末に預かりました（' + schema.label + '）。つながったら自動で送ります');
   sendNow();
 }
 // ===========================================================================

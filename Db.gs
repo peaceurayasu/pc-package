@@ -6,7 +6,7 @@
  * - 書き込みは必ず withLock_() の中で行う
  * - 末尾がアンダースコアの関数は、画面（google.script.run）からは呼べない
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Db.gs'] = '0.174.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Db.gs'] = '0.185.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 let ss_ = null;
 let tableCache_ = {};
@@ -746,6 +746,13 @@ function readSettingsDirect_() {
   return map;
 }
 
+/** v0.185.0：提案リストの基準（設定の「提案：…」）。画面へ渡す形 */
+function propCfg_(settings) {
+  return {
+    old: settingDays_(settings, '提案：古いPCの年数', 5), mem: settingDays_(settings, '提案：メモリ不足のGB', 4),
+    days: settingDays_(settings, '提案：期限の範囲（日）', 180) || 180, win10: settings['提案：Windows 10 を出す'] !== NO
+  };
+}
 function settingDays_(settings, key, fallback) {
   const n = parseInt(settings[key], 10);
   return isFinite(n) && n >= 0 && n <= 3650 ? n : fallback;
@@ -1104,7 +1111,9 @@ function refBuilders_() {
 function refPart_(part) {
   if (Object.prototype.hasOwnProperty.call(refMemo_, part)) return refMemo_[part];
   const stats = { hit: cacheStats_.hit, miss: cacheStats_.miss };     // 画面の「控え ○/○」には数えない
-  const value = cachedParts_([part], refBuilders_())[part];
+  // v0.185.0：ロックの中（保存の途中）でも控えを使う。設定・スタッフは保存では書かないので、読み直さなくてよい（書いた時は cachedParts_ が見分ける）
+  if (lockDepth_ > 0 && cacheOn_()) cacheGens_ = null;
+  const value = cachedParts_([part], refBuilders_(), null, true)[part];
   cacheStats_ = stats;
   refMemo_[part] = value;
   return value;

@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.181.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.185.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -44,6 +44,7 @@ function normalizeField_(f, raw, current, ctx) {
   const cur = String(current === null || current === undefined ? '' : current);
   switch (f.type) {
     case 'text':
+    case 'hidden':
     case 'secret': {
       const s = cleanText_(raw).replace(/\n/g, ' ');
       if (f.max && s.length > f.max) throw bad('は' + f.max + '文字までです。');
@@ -1022,6 +1023,9 @@ function saveSettings(params) {
         if (key === '定期保守の1日の上限（社）' && (Number(v) < 1 || Number(v) > 20)) throw appError_('invalid', '「' + key + '」は1〜20の数字で入れてください。');
         if ((key === '定期保守の10台あたりの時間（分）') && (Number(v) < 10 || Number(v) > 480)) throw appError_('invalid', '「' + key + '」は10〜480の数字で入れてください。');
         if ((key === '定期保守の移動時間（分）') && Number(v) > 240) throw appError_('invalid', '「' + key + '」は0〜240の数字で入れてください。');
+        if (key === '提案：古いPCの年数' && Number(v) > 30) throw appError_('invalid', '「' + key + '」は0〜30の数字で入れてください。');
+        if (key === '提案：メモリ不足のGB' && Number(v) > 128) throw appError_('invalid', '「' + key + '」は0〜128の数字で入れてください。');
+        if (key === '提案：期限の範囲（日）' && (Number(v) < 7 || Number(v) > 1095)) throw appError_('invalid', '「' + key + '」は7〜1095の数字で入れてください。');
         v = String(Number(v));
       } else if (type === 'emails') {
         const list = v.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });

@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.184.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.185.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -589,6 +589,11 @@ function setFormChoice(form, name, value) {
 }
 /** 窓が開いていたら、閉じた時に描き直す。開いていなければ、すぐ描き直す */
 // v0.181.0：シリアル検索・提案リスト・予定から対応を作る は、Cloudflare 版では使う時に読む（GAS 版はそのまま）
+/** 設定の保存の返事（設定そのもの）から、提案リストの基準を作る（サーバーの propCfg_ と同じ。v0.185.0） */
+function propCfgFrom(st) {
+  var n = function (k, d) { var v = parseInt(st[k], 10); return isFinite(v) && v >= 0 ? v : d; };
+  return { old: n('提案：古いPCの年数', 5), mem: n('提案：メモリ不足のGB', 4), days: n('提案：期限の範囲（日）', 180) || 180, win10: st['提案：Windows 10 を出す'] !== 'いいえ' };
+}
 function calDraftOn() {
   var st = (S.D && S.D.settings) || {};
   return !!(String(st['対応の下書きのカレンダーID'] || '').trim() || String(st['カレンダーID'] || '').trim());
@@ -684,12 +689,14 @@ function openSerialFind() {
 
 // ---- 提案リスト（v0.181.0）：保証・ライセンスの期限、古いPC、Windows 10、メモリ不足を、顧客ごとに ----
 var PROP_KINDS = [['warranty', '保証期限', '延長保証・入れ替え'], ['license', 'ライセンス', '更新'], ['old', '古いPC', '入れ替え'], ['win10', 'Windows 10', 'Windows 11 の PC へ入れ替え'], ['mem', 'メモリ不足', 'メモリの増設・入れ替え']];
-var PROP_OLD_YEARS = 5, PROP_MEM_GB = 4;
-var prop = { kind: '', days: 180, cust: '' };
+// v0.185.0：基準は設定の「提案：…」（サーバーが propCfg で渡す。古いサーバーなら前の決まった値）
+var prop = { kind: '', days: 0, cust: '' };
+function propCfg() { var c = (S.D && S.D.propCfg) || {}; return { old: c.old === undefined ? 5 : Number(c.old) || 0, mem: c.mem === undefined ? 4 : Number(c.mem) || 0, days: Number(c.days) || 180, win10: c.win10 !== false }; }
 function propKindLabel(k) { var x = PROP_KINDS.filter(function (p) { return p[0] === k; })[0]; return x ? x[1] : k; }
 function propItems() {
-  var today = todayLocal(), lim = calShiftDay(today, prop.days), back = calShiftDay(today, -90);
-  var oldLine = (Number(today.slice(0, 4)) - PROP_OLD_YEARS) + today.slice(4);
+  var cfg = propCfg(), days = prop.days || cfg.days;
+  var today = todayLocal(), lim = calShiftDay(today, days), back = calShiftDay(today, -90);
+  var oldLine = cfg.old ? (Number(today.slice(0, 4)) - cfg.old) + today.slice(4) : '';
   var ok = function (cid) { var c = IDX.cust[cid]; return !!c && c['状態'] === '有効' && c['顧客名'] !== PENDING_NAME && (!prop.cust || cid === prop.cust); };
   var out = [];
   S.D.devices.forEach(function (d) {
@@ -700,10 +707,10 @@ function propItems() {
     var w = String(d['保証期限'] || '').slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(w) && w <= lim && w >= back) add('warranty', w, w < today ? '保証が切れています' : '保証が切れます');
     var b = String(d['購入日'] || '').slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(b) && b <= oldLine) add('old', b, '購入から' + (Number(today.slice(0, 4)) - Number(b.slice(0, 4))) + '年ほど');
-    if (/windows\s*10/i.test(String(g['OS'] || ''))) add('win10', '', String(g['OS']).slice(0, 40) + '（サポート終了）');
+    if (oldLine && /^\d{4}-\d{2}-\d{2}$/.test(b) && b <= oldLine) add('old', b, '購入から' + (Number(today.slice(0, 4)) - Number(b.slice(0, 4))) + '年ほど');
+    if (cfg.win10 && /windows\s*10/i.test(String(g['OS'] || ''))) add('win10', '', String(g['OS']).slice(0, 40) + '（サポート終了）');
     var m = /([\d.]+)\s*(GB|MB)/i.exec(String(g['メモリ'] || ''));
-    if (m) { var gb = Number(m[1]) / (/mb/i.test(m[2]) ? 1024 : 1); if (gb > 0 && gb <= PROP_MEM_GB) add('mem', '', 'メモリ ' + String(g['メモリ']).trim()); }
+    if (m && cfg.mem) { var gb = Number(m[1]) / (/mb/i.test(m[2]) ? 1024 : 1); if (gb > 0 && gb <= cfg.mem) add('mem', '', 'メモリ ' + String(g['メモリ']).trim()); }
   });
   (S.D.licenses || []).forEach(function (l) {
     var e = String(l['有効期限'] || '').slice(0, 10);
@@ -715,10 +722,14 @@ function propItems() {
 function propBodyHtml() {
   var all = propItems(), counts = {};
   all.forEach(function (x) { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+  var cfg = propCfg(), days = prop.days || cfg.days;
+  var kinds = PROP_KINDS.filter(function (k) { return !((k[0] === 'old' && !cfg.old) || (k[0] === 'mem' && !cfg.mem) || (k[0] === 'win10' && !cfg.win10)); });
   var items = all.filter(function (x) { return !prop.kind || x.kind === prop.kind; });
+  var dayOpts = [[90, '90日以内'], [180, '半年以内'], [365, '1年以内']];
+  if (!dayOpts.some(function (o) { return o[0] === days; })) { dayOpts.push([days, days + '日以内']); dayOpts.sort(function (a, b) { return a[0] - b[0]; }); }
   var chip = function (k, label, n) { return '<button type="button" class="chip" data-act="propKind" data-k="' + k + '" aria-pressed="' + (prop.kind === k) + '">' + esc(label) + ' <span class="fn">' + n + '</span></button>'; };
-  var head = '<div class="propbar"><div class="chipset">' + chip('', '全て', all.length) + PROP_KINDS.map(function (k) { return chip(k[0], k[1], counts[k[0]] || 0); }).join('') + '</div>' +
-    '<label class="fl">期限の範囲 <select id="propDays">' + [[90, '90日以内'], [180, '半年以内'], [365, '1年以内']].map(function (o) { return '<option value="' + o[0] + '"' + (prop.days === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+  var head = '<div class="propbar"><div class="chipset">' + chip('', '全て', all.length) + kinds.map(function (k) { return chip(k[0], k[1], counts[k[0]] || 0); }).join('') + '</div>' +
+    '<label class="fl">期限の範囲 <select id="propDays">' + dayOpts.map(function (o) { return '<option value="' + o[0] + '"' + (days === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
     (items.length ? '<button type="button" class="btn small" data-act="propCopy">表をコピー</button>' : '') + '</div>';
   if (!items.length) return head + '<p class="empty">いま提案できるものはありません。</p>';
   var by = {};
@@ -733,12 +744,16 @@ function propBodyHtml() {
     }).join('') + '</section>';
   }).join('');
 }
-document.addEventListener('change', function (e) { if (e.target && e.target.id === 'propDays') { prop.days = Number(e.target.value) || 180; drawProposals(); } });
+document.addEventListener('change', function (e) { if (e.target && e.target.id === 'propDays') { prop.days = Number(e.target.value) || 0; drawProposals(); } });
 function drawProposals() { var b = $('propBody'); if (b) b.innerHTML = propBodyHtml(); }
 function openProposals(cid) {
   prop.cust = cid || '';
+  var cfg = propCfg(), what = ['保証・ライセンスの期限'];
+  if (cfg.old) what.push('購入から' + cfg.old + '年以上のPC');
+  if (cfg.win10) what.push('Windows 10');
+  if (cfg.mem) what.push('メモリ' + cfg.mem + 'GB以下のPC');
   openModal('<header><h2>💡 提案リスト' + (cid ? ' <span class="sub">' + esc(custName(cid)) + '</span>' : '') + '</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
-    '<div class="body"><p class="note">保証・ライセンスの期限、購入から' + PROP_OLD_YEARS + '年以上のPC、Windows 10、メモリ' + PROP_MEM_GB + 'GB以下のPCを、顧客ごとに出します。押すと開きます。</p><div id="propBody"><p class="empty">読み込んでいます…</p></div></div>');
+    '<div class="body"><p class="note">' + esc(what.join('、')) + 'を、顧客ごとに出します。押すと開きます。' + (S.D.me.isAdmin ? '基準は設定の「提案リストの基準」で変えられます。' : '') + '</p><div id="propBody"><p class="empty">読み込んでいます…</p></div></div>');
   var need = S.all ? Promise.resolve() : ensureGroups(['lic', 'diag']);
   drawProposals();
   Promise.resolve(need).then(drawProposals, drawProposals);
@@ -752,24 +767,78 @@ function custKey(s) {
   if (s.normalize) s = s.normalize('NFKC');
   return s.replace(CORP_RE, '').replace(/[\s・,.、。]/g, '').toLowerCase();
 }
-/** 予定の名前・場所・説明から、顧客を当てる（一番長く当てはまる顧客名。無ければ住所） */
+/** 対応に残す予定の印（v0.185.0）。くり返しの予定は同じIDなので、日付も付ける */
+function calEvKey(ev) { return ev && ev.id ? String(ev.id).slice(0, 200) + '|' + ev.date : ''; }
+var CAL_SEP = '[\\s　【】\\[\\]()（）「」『』<>＜＞/／・,，、。:：\\-－〜~]';
+/**
+ * 予定から顧客を当てる（v0.185.0 で見直し）
+ *   ① 同じ予定（くり返しの予定も）から前に作った対応の顧客
+ *   ② 顧客名・ふりがな（3文字以上。2文字の名前は「様」「さん」「邸」が付くか、区切りで囲まれている時だけ）。
+ *      予定の名前に出たものを優先し、一番長く当てはまるもの。同じ強さで別の顧客が並んだら、当てない（間違えるより空のほうがよい）
+ *   ③ 同じタイトルで前に記録した対応が、全部同じ顧客なら、その顧客
+ *   ④ 場所が住所と合う
+ */
 function calGuessCust(ev) {
-  var hay = custKey(ev.title + ' ' + ev.place + ' ' + ev.desc), best = '', bestLen = 0;
   var live = S.D.customers.filter(function (c) { return c['状態'] === '有効' && c['顧客名'] !== PENDING_NAME; });
+  var liveIds = {}; live.forEach(function (c) { liveIds[c['顧客ID']] = true; });
+  var acts = S.D.activities || [];
+  if (ev.id) {
+    var pre = String(ev.id).slice(0, 200) + '|';
+    var same = acts.filter(function (a) { return String(a['予定ID'] || '').indexOf(pre) === 0 && liveIds[a['顧客ID']]; })[0];
+    if (same) return same['顧客ID'];
+  }
+  var norm = function (x) { x = String(x || ''); return x.normalize ? x.normalize('NFKC') : x; };
+  var rawT = norm(ev.title), rawO = norm((ev.place || '') + ' ' + (ev.desc || ''));
+  var hayT = custKey(rawT), hayO = custKey(rawO);
+  var shortOk = function (raw, name) {
+    var esc2 = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(^|' + CAL_SEP + ')' + esc2 + '(様|さま|さん|邸|殿|御中|$|' + CAL_SEP + ')').test(raw);
+  };
+  var best = '', bestScore = 0, tie = false;
   live.forEach(function (c) {
-    var k = custKey(c['顧客名']);
-    if (k.length >= 2 && k.length > bestLen && hay.indexOf(k) !== -1) { best = c['顧客ID']; bestLen = k.length; }
+    var name = norm(c['顧客名']).replace(CORP_RE, '').trim();
+    var cands = [[custKey(c['顧客名']), name]];
+    var kana = custKey(c['ふりがな']);
+    if (kana.length >= 3) cands.push([kana, '']);
+    var score = 0;
+    cands.forEach(function (kv) {
+      var k = kv[0];
+      if (k.length < 2) return;
+      [[hayT, rawT, 1], [hayO, rawO, 0]].forEach(function (h) {
+        if (h[0].indexOf(k) === -1) return;
+        if (k.length === 2 && !(kv[1] && shortOk(h[1], kv[1]))) return;
+        score = Math.max(score, k.length * 2 + h[2]);
+      });
+    });
+    if (!score) return;
+    if (score > bestScore) { best = c['顧客ID']; bestScore = score; tie = false; }
+    else if (score === bestScore && best !== c['顧客ID']) tie = true;
   });
-  if (!best && ev.place) {
+  if (best && !tie) return best;
+  if (tie) return '';
+  var t = String(ev.title || '').trim();
+  if (t.length >= 4) {
+    var ids = {};
+    acts.forEach(function (a) { if (String(a['タイトル'] || '').trim() === t && liveIds[a['顧客ID']]) ids[a['顧客ID']] = true; });
+    var k2 = Object.keys(ids);
+    if (k2.length === 1) return k2[0];
+  }
+  if (ev.place) {
     var pk = custKey(ev.place);
     if (pk.length >= 6) live.some(function (c) { var ad = custKey(c['住所']); if (ad.length >= 6 && (ad.indexOf(pk) !== -1 || pk.indexOf(ad) !== -1)) { best = c['顧客ID']; return true; } return false; });
   }
   return best;
 }
-/** その予定で、もう対応を記録してあるか（同じ日・同じタイトル・同じ顧客） */
+/**
+ * その予定で、もう対応を記録してあるか。
+ *   v0.185.0：予定から作った対応には「予定ID」が残るので、それで見る（タイトルや顧客を直しても、記録済みと分かる）。
+ *   予定IDの無い対応（前の版で作った・手で記録した）は、同じ日・同じタイトル（顧客が当たっていれば同じ顧客）で見る
+ */
 function calDraftMade(ev, cid) {
-  var t = String(ev.title || '').slice(0, 100);
-  return (S.D.activities || []).filter(function (a) { return a['受付日'] === ev.date && String(a['タイトル'] || '') === t && (!cid || a['顧客ID'] === cid); })[0] || null;
+  var key = calEvKey(ev), t = String(ev.title || '').slice(0, 100).trim();
+  var list = S.D.activities || [];
+  if (key) { var hit = list.filter(function (a) { return a['予定ID'] === key; })[0]; if (hit) return hit; }
+  return list.filter(function (a) { return !a['予定ID'] && a['受付日'] === ev.date && String(a['タイトル'] || '').trim() === t && (!cid || a['顧客ID'] === cid); })[0] || null;
 }
 function calDraftPreset(ev, cid) {
   var p = { 'タイトル': String(ev.title || '').slice(0, 100), '受付日': ev.date };
@@ -777,6 +846,8 @@ function calDraftPreset(ev, cid) {
   if (ev.place) p['現場名'] = String(ev.place).slice(0, 100);
   if (!ev.allDay && ev.start) p['開始日時'] = ev.date + ' ' + ev.start;
   if (ev.desc) p['内容'] = ev.desc;
+  var key = calEvKey(ev);
+  if (key) p['予定ID'] = key;
   return p;
 }
 function calDayLabel(ymd) {
@@ -819,23 +890,46 @@ function calDraftRowsHtml() {
         : '<button type="button" class="btn small primary" data-act="calDraftMake" data-i="' + i + '">対応を作る</button>') + '</div>';
   }).join('');
 }
+/** from〜to の予定を読んで、日ごとの控えに入れる */
+var calDraftBusy = {};
+function calDraftFetch(from, to) {
+  var bk = from + '~' + to;
+  if (calDraftBusy[bk]) return calDraftBusy[bk];
+  return (calDraftBusy[bk] = call('getCalendarDrafts', { from: from, to: to }, true).then(function (r) {
+    delete calDraftBusy[bk];
+    if (!r || !r.configured) return r || {};
+    var at = Date.now(), byDay = {};
+    for (var d = from; d <= to; d = calShiftDay(d, 1)) byDay[d] = [];
+    (r.events || []).forEach(function (ev) { (byDay[ev.date] = byDay[ev.date] || []).push(ev); });
+    Object.keys(byDay).forEach(function (d) { calDraft.cache[d] = { at: at, events: byDay[d], info: r }; });
+    return r;
+  }, function (e) { delete calDraftBusy[bk]; throw e; }));
+}
+/** 控えの端に近づいたら、先の日を裏で読んでおく */
+function calDraftAhead(day) {
+  var fresh = function (d) { var h = calDraft.cache[d]; return h && Date.now() - h.at < 120000; };
+  var next = calShiftDay(day, 1), prev = calShiftDay(day, -1);
+  if (!fresh(next)) calDraftFetch(next, calShiftDay(next, 3)).catch(function () {});
+  else if (!fresh(prev)) calDraftFetch(calShiftDay(prev, -3), prev).catch(function () {});
+}
 function drawCalDrafts() {
   var body = $('calDraftBody'), day = calDraft.day;
   if (!body) return;
   $('calDraftDate').textContent = calDayLabel(day);
   var show = function () { if ($('calDraftBody') && calDraft.day === day) $('calDraftBody').innerHTML = calDraftRowsHtml(); };
   var hit = calDraft.cache[day];
-  if (hit && Date.now() - hit.at < 120000) { calDraft.list = hit.events; calDraft.info = hit.info; show(); return; }
+  if (hit && Date.now() - hit.at < 120000) { calDraft.list = hit.events; calDraft.info = hit.info; show(); calDraftAhead(day); return; }
   body.innerHTML = '<p class="empty">予定を読んでいます…</p>';
-  call('getCalendarDrafts', { from: day, to: day }, true).then(function (r) {
+  // v0.185.0：前の日〜3日先までを1回で読む（「次の日」「前の日」を押しても待たない）
+  calDraftFetch(calShiftDay(day, -1), calShiftDay(day, 3)).then(function (r) {
     if (calDraft.day !== day || !$('calDraftBody')) return;
     if (!r.configured) {
       $('calDraftBody').innerHTML = '<p class="empty">カレンダーがまだ設定されていません。' + (S.D.me.isAdmin ? '設定の「予定から対応を作る」に、カレンダーIDを入れてください。' : '管理者に設定を頼んでください。') + '</p>';
       return;
     }
-    calDraft.cache[day] = { at: Date.now(), events: r.events || [], info: r };
-    calDraft.list = r.events || [];
-    calDraft.info = r;
+    var c = calDraft.cache[day] || { events: [], info: r };
+    calDraft.list = c.events;
+    calDraft.info = c.info;
     show();
   }).catch(function (e) {
     if (calDraft.day !== day || !$('calDraftBody')) return;
@@ -2919,6 +3013,7 @@ document.addEventListener('submit', function (e) {
       D.bizOn = r.settings['営業・案件ツール（テスト版）を使う'] !== 'いいえ';
       D.repairLongDays = Number(r.settings['修理の長期化の日数']) || 0;
       D.staleDays = r.settings['放置の目安の日数'] === undefined ? 3 : Number(r.settings['放置の目安の日数']) || 0;
+      D.propCfg = propCfgFrom(r.settings);
       if (!D.me.startView) D.startView = START_KEY[r.settings['開いた直後の画面']] ? r.settings['開いた直後の画面'] : D.startViews[0];
       S.alertsStale = true; S.files = null; S.cal = null;
       // RSS の設定を保存した時の表示（読みにいくのは、毎朝の処理か「いますぐ更新」）
@@ -3294,37 +3389,19 @@ ACT.themeCycle = function () {
   }
 })();
 
-// ---- 電波が無い時の保存：送らずに端末で預かり、つながったら順に送る（送った後に届いたか分からない、は預からない＝二重にならない）
-var OFFQ = [];
+// ---- 電波が無い・弱い時の表示（v0.185.0：預かりは callSave がする。ここは上に「オフライン・未送信 n件」を出すだけ）
 function offlineNow() { return navigator.onLine === false; }
-function offlineQueueAdd(send, label) {
-  if (!offlineNow()) return false;
-  OFFQ.push({ send: send, label: label });
-  offlineChip();
-  toast('電波が無いので、この端末に預かりました（' + label + '）。つながったら自動で送ります');
-  return true;
-}
 function offlineChip() {
   var chip = document.getElementById('offlineChip');
-  if (!chip) { chip = document.createElement('div'); chip.id = 'offlineChip'; chip.setAttribute('role', 'status'); document.body.appendChild(chip); }
+  var n = typeof pendCount === 'function' ? Math.max(pendCount(), saveWaitCount) : saveWaitCount;
   var off = offlineNow();
-  chip.hidden = !off && !OFFQ.length;
-  chip.className = off ? 'off' : 'sending';
-  chip.textContent = off ? '📴 オフライン' + (OFFQ.length ? '・未送信 ' + OFFQ.length + '件' : '') : '📤 預かった ' + OFFQ.length + '件を送っています…';
+  if (!chip) { if (!off && !n) return; chip = document.createElement('div'); chip.id = 'offlineChip'; chip.setAttribute('role', 'status'); document.body.appendChild(chip); }
+  chip.hidden = !off;          // つながっている時の「送っています」は、右下（スマホは上）の保存の表示が出す
+  chip.className = 'off';
+  chip.textContent = '📴 オフライン' + (n ? '・未送信 ' + n + '件' : '');
 }
-function offlineFlush() {
-  offlineChip();
-  if (offlineNow() || !OFFQ.length || !S.D) return;
-  var item = OFFQ.shift();
-  offlineChip();
-  Promise.resolve().then(item.send).then(function () { setTimeout(offlineFlush, 300); }, function () { setTimeout(offlineFlush, 300); });
-}
-window.addEventListener('online', function () { setTimeout(offlineFlush, 800); });
+window.addEventListener('online', offlineChip);
 window.addEventListener('offline', offlineChip);
-window.addEventListener('beforeunload', function (e) {
-  if (!OFFQ.length) return;
-  e.preventDefault(); e.returnValue = '';      // 預かったものは「入力の途中（下書き）」にも残っているが、閉じる前に一度だけ確かめる
-});
 
 // ---- アプリとして入れる（Cloudflare 版だけ。ホーム画面・デスクトップにアイコンを置ける）
 var installEvt = null;

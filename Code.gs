@@ -9,7 +9,7 @@
  * 公開関数：doGet / getBootstrap / listActivities
  * （収集ツールからの受信 doPost は Receiver.gs）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Code.gs'] = '0.185.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 /**
  * 初期設定が済んでいるか（シートが全部あるか）。
@@ -194,6 +194,7 @@ function bootCore_(me) {
     repairLongDays: settingDays_(settings, '修理の長期化の日数', 7),
     activityHoldDays: settingDays_(settings, '対応の保留の日数', 7),      // v0.173.0：長く止まっている対応（画面の印・絞り込み）
     staleDays: settingDays_(settings, '放置の目安の日数', 3),      // v0.140.0：未完了で、この日数動きが無いものを一覧で目立たせる
+    propCfg: propCfg_(settings),      // v0.185.0：提案リストの基準
     options: getOptions_(),
     optionCategories: OPTION_CATEGORIES,
     staffNames: activeStaffNames_(),

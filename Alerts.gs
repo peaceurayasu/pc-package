@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.182.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.185.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -78,7 +78,10 @@ function alertContext_() {
   const settings = getSettings_();
   const today = todayYmd_();
   const customers = {};
-  readTable_(SHEET_CUSTOMERS).rows.forEach(function (c) { customers[String(c['顧客ID'])] = c; });
+  // v0.185.0：顧客は、画面に渡す顧客の控えから（対応だけ変わった時に、顧客シートを読み直さない）。トークン以外は同じ中身
+  let list = null;
+  if (cacheOn_()) { if (lockDepth_ > 0) cacheGens_ = null; try { list = cachedParts_(['customers'], bootBuilders_(), null, true).customers; } catch (e) { list = null; } }
+  (Array.isArray(list) ? list : readTable_(SHEET_CUSTOMERS).rows).forEach(function (c) { customers[String(c['顧客ID'])] = c; });
   return {
     settings: settings, today: today, month: today.slice(0, 7), customers: customers,
     live: function (customerId) {
@@ -625,7 +628,15 @@ function alertChatText_(settings, alerts, openCount, isTest) {
 }
 function chatCustName_(customerId) {
   try {
-    const c = findById_(SHEET_CUSTOMERS, '顧客ID', customerId);
+    // v0.185.0：保存のロックの中でも、顧客の控えから引く（顧客シートを書いていない時。前は毎回シートを読んでいた）
+    let c = null;
+    if (cacheOn_()) {
+      if (lockDepth_ > 0) cacheGens_ = null;
+      let list = null;
+      try { list = cachedParts_(['customers'], bootBuilders_(), null, true).customers; } catch (e) { list = null; }
+      if (Array.isArray(list)) { const want = String(customerId || ''); for (let i = 0; i < list.length; i++) if (String(list[i]['顧客ID']) === want) { c = list[i]; break; } }
+    }
+    if (!c) c = findById_(SHEET_CUSTOMERS, '顧客ID', customerId);
     return c ? String(c['顧客名']) : String(customerId || '');
   } catch (e) { return String(customerId || ''); }
 }

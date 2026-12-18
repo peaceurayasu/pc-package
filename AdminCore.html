@@ -2,7 +2,7 @@
 'use strict';
 // v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
 var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
-var FILE_VERSION_ADMINCORE = '@file-version 0.175.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.185.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -395,8 +395,8 @@ function saveChip(on, waitNet) {
   if (!el) { el = document.createElement('div'); el.id = 'saveChip'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); el.hidden = true; el.innerHTML = '<span class="blspin"></span><span class="t">保存中…</span>'; document.body.appendChild(el); }
   clearTimeout(saveChipTimer);
   var n = saveChipCount + saveWaitCount;
-  el.classList.toggle('wait', saveWaitCount > 0 && !saveChipCount);
-  if (n > 0) { el.querySelector('.t').textContent = (saveWaitCount && !saveChipCount ? '電波を待っています（つながったら送ります）' : '保存中…') + (n > 1 ? '（' + n + '件）' : ''); el.hidden = false; }
+  el.classList.toggle('wait', saveWaitCount > 0);
+  if (n > 0) { el.querySelector('.t').textContent = (saveWaitCount ? '未送信 ' + saveWaitCount + '件・電波を待っています' : '保存中…' + (n > 1 ? '（' + n + '件）' : '')); el.hidden = false; }
   else saveChipTimer = setTimeout(function () { el.hidden = true; }, 150);
 }
 /**
@@ -404,25 +404,89 @@ function saveChip(on, waitNet) {
  *   同じ reqId で送るので、1回目がサーバーに届いていても2件にならない（サーバーの saveEntity_ が見分ける）
  */
 var SAVE_RETRY_WAITS = window.__saveRetryWaits || [3000, 8000, 15000, 30000, 30000, 60000, 60000, 120000, 120000, 180000];
-function callSave(fn, params) {
+// v0.185.0：電波が弱い現場向け。
+//   ・1回の送信は 45 秒で見切って、同じ reqId で送り直す（返事が来ないまま、いつまでも「保存中…」で止まらない。遅れて届いた返事も受け取る）
+//   ・上の間隔で送れなくても、あきらめずに 3 分ごとに送る（サーバーが2回目を見分けられる 5 時間まで。窓は開き直さない）
+//   ・入力の窓からの保存は、送れるまで端末にも控える（ページを閉じても、次に開いた時に同じ reqId で送る＝二重にならない）
+var SAVE_TIMEOUT_MS = window.__saveTimeoutMs || 45000, SAVE_LATER_MS = window.__saveLaterMs || 180000;
+var PENDQ_KEY = 'pcPendingSaves', PENDQ_MAX_AGE = 5 * 3600 * 1000, pendBusy = {};
+function pendAll() { try { var a = JSON.parse(keepGet(PENDQ_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function pendWrite(a) { keepSet(PENDQ_KEY, a.length ? JSON.stringify(a) : ''); }
+function pendDrop(r) { var a = pendAll(), left = a.filter(function (x) { return x.r !== r; }); if (left.length !== a.length) pendWrite(left); }
+function pendCount() { var me = S.D && S.D.me ? S.D.me.id : ''; return pendAll().filter(function (x) { return x.staff === me; }).length; }
+function newReqId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+/**
+ * 画面を止めない保存。keep = { label, did }（入力の窓から）なら、送れるまで端末にも控える。
+ *   同じ reqId で送るので、1回目がサーバーに届いていても2件にならない（サーバーの saveEntity_ が見分ける）
+ */
+function callSave(fn, params, keep) {
   var p = {};
   Object.keys(params || {}).forEach(function (k) { p[k] = params[k]; });
-  p.reqId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  var token = S.token, tries = 0;
+  if (!(typeof p.reqId === 'string' && /^r[0-9a-z]{6,40}$/.test(p.reqId))) p.reqId = newReqId();
+  var token = S.token, tries = 0, t0 = keep && keep.at ? keep.at : Date.now();
+  // 認証情報（パスワード）は端末に残さない
+  var kept = !!(keep && S.D && S.D.me && !p.cred && fn !== 'saveCredential');
+  if (kept) {
+    var a = pendAll().filter(function (x) { return x.r !== p.reqId; });
+    a.push({ r: p.reqId, fn: fn, p: p, label: keep.label || '', did: keep.did || '', key: keep.key || '', staff: S.D.me.id, at: t0 });
+    pendWrite(a);
+  }
+  pendBusy[p.reqId] = true;
   return new Promise(function (resolve, reject) {
+    var finished = false, waiting = false, retryTimer = null;
+    var stopWait = function () { if (waiting) { waiting = false; saveChip(false, true); offlineChipSoon(); } clearTimeout(retryTimer); window.removeEventListener('online', fire); };
+    var finish = function (ok, v) {
+      if (finished) return;
+      finished = true; stopWait(); delete pendBusy[p.reqId];
+      // ログインし直した（別の人かもしれない）時は控えを残す。次のログインで、その人なら送る
+      if (kept && (ok || !(v && v.network))) pendDrop(p.reqId);
+      if (ok) resolve(v); else reject(v);
+    };
+    var fire = function () { if (finished) return; stopWait(); attempt(); };
+    var failed = function (e) {
+      if (finished || waiting) return;
+      if (!e || !e.network || !S.D || S.token !== token || Date.now() - t0 > PENDQ_MAX_AGE) { finish(false, e); return; }
+      var wait = tries < SAVE_RETRY_WAITS.length ? SAVE_RETRY_WAITS[tries] : SAVE_LATER_MS;
+      tries++;
+      if (tries === 1 && !(typeof offlineNow === 'function' && offlineNow())) toast('電波が弱いようです。つながったら自動で送ります（このまま使えます）');
+      waiting = true; saveChip(true, true); offlineChipSoon();
+      retryTimer = setTimeout(fire, wait);
+      window.addEventListener('online', fire);
+    };
     var attempt = function () {
-      call(fn, p, 'nolock').then(resolve, function (e) {
-        if (!e || !e.network || !S.D || S.token !== token || tries >= SAVE_RETRY_WAITS.length) { reject(e); return; }
-        var wait = SAVE_RETRY_WAITS[tries++];
-        if (tries === 1) toast('電波が弱いようです。つながったら自動で送ります（このまま使えます）');
-        saveChip(true, true);
-        var timer = null;
-        var fire = function () { clearTimeout(timer); window.removeEventListener('online', fire); saveChip(false, true); attempt(); };
-        timer = setTimeout(fire, wait);
-        window.addEventListener('online', fire);
+      var over = false;
+      var tm = setTimeout(function () { over = true; failed({ network: true, timeout: true, message: '返事が届きませんでした。電波の状態を確かめてください。' }); }, SAVE_TIMEOUT_MS);
+      call(fn, p, 'nolock').then(function (r) { clearTimeout(tm); finish(true, r); }, function (e) {
+        clearTimeout(tm);
+        if (over && e && e.network) return;          // 見切った後に届いた失敗は、もう送り直しを決めてある
+        if (over && !finished) stopWait();
+        failed(e);
       });
     };
     attempt();
+  });
+}
+function offlineChipSoon() { if (typeof offlineChip === 'function') setTimeout(offlineChip, 0); }
+/** 前に送りきれなかった保存（ページを閉じた・ログインし直した）を、ログインの後に送る */
+function pendFlush() {
+  if (!S.D || !S.D.me) return;
+  var me = S.D.me.id, now = Date.now(), all = pendAll();
+  var old = all.filter(function (x) { return now - (x.at || 0) > PENDQ_MAX_AGE; });
+  if (old.length) pendWrite(all.filter(function (x) { return old.indexOf(x) < 0; }));     // 古いものは送らない（下書き「保存の途中」から開いて送れる）
+  pendAll().forEach(function (x) {
+    if (x.staff !== me || pendBusy[x.r] || !x.fn || !x.p) return;
+    if (x.did) S.sending[x.did] = true;
+    callSave(x.fn, x.p, { label: x.label, did: x.did, key: x.key, at: x.at }).then(function (r) {
+      if (x.did) { delete S.sending[x.did]; if (typeof draftDropId === 'function') draftDropId(x.did); }
+      if (!S.D) return;
+      toast((x.label || '記録') + 'を送りました（前に送れなかったもの）' + (r && r.repeated ? '。サーバーには届いていました' : ''));
+      if (x.key && typeof refreshPartSoon === 'function') refreshPartSoon(x.key);
+      if (typeof softRender === 'function') softRender();
+    }, function (e) {
+      if (x.did) delete S.sending[x.did];
+      if (S.D && e && !e.network && e.error !== 'unauthorized') toast((x.label || '記録') + 'を送れませんでした：' + ((e && e.message) || '') + '（下書き「保存の途中」から開き直せます）', true);
+      if (S.D && typeof softRender === 'function') softRender();
+    });
   });
 }
 var BUSY_NO_LOCK = { __nolock: 1, warmAfterSave: 1, getBootstrap: 1, getViewChanges: 1, getChanges: 1, getAlerts: 1, loadGroupBatch: 1, getCustomerActivities: 1, listPhotos: 1 };
@@ -848,6 +912,7 @@ function applyCore(core, token, resume) {
   if (snapGroups.length) { S.timing.snap = snapGroups.length; snapCatchUp(snapGroups); }
   previewEnd(true);      // 待たせていた呼び出しを、新しいログインで送る
   schedulePrefetch();
+  setTimeout(pendFlush, window.__pendFlushDelay || 1500);
 }
 /** スマホで、修理を全部読む（「全て」を選んだとき・顧客の画面。v0.136.0） */
 function ensureFullRepairs() {
