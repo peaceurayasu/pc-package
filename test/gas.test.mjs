@@ -741,3 +741,24 @@ test('通知：Google チャットの Webhook の形・種類の除外・スタ�
   assert.equal(G.chatEventOn_(Object.assign({ 'チャットに送る通知': 'daily' }, s), 'act_new'), false);
   assert.equal(G.chatEventOn_({ 'チャットに送る通知': 'daily' }, 'daily'), false);
 });
+
+test('収集ツール：仮受付のPCが顧客のトークンで届いたら、二重に作らずその顧客へ移す（v0.181.0）', async () => {
+  const { makeDemoGas } = await import('../tools/dev/fake-gas.mjs');
+  const D = makeDemoGas();
+  const pendId = D.pendingCustomerId_();
+  const devs = () => D.readTable_(D.SHEET_DEVICES).rows;
+  const real = D.readTable_(D.SHEET_CUSTOMERS).rows.filter((c) => c['顧客名'] !== D.PENDING_CUSTOMER_NAME && c['状態'] === '有効')[0];
+  const tok = 'b'.repeat(64);
+  D.updateRecord_(D.SHEET_CUSTOMERS, real._row, { '受信トークン': tok });
+  const d0 = devs()[0];
+  D.updateRecord_(D.SHEET_DEVICES, d0._row, { '顧客ID': pendId, 'シリアル': 'PENDTEST01' });
+  const n = devs().length;
+  const send = (serial) => D.receiveCore_({ postData: { contents: JSON.stringify({ token: tok, serial: serial, data: { 'コンピューター名': 'PC-T' } }) } });
+  const r = send('PENDTEST01');
+  assert.equal(r.created, false);
+  assert.equal(r.movedFromPending, true);
+  assert.equal(devs().length, n);
+  assert.equal(devs().filter((d) => d['機器ID'] === d0['機器ID'])[0]['顧客ID'], String(real['顧客ID']));
+  assert.equal(send('PENDTEST01').movedFromPending, false);
+  assert.equal(send('OTHER0001').created, true);
+});

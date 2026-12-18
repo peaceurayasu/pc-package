@@ -9,7 +9,7 @@
  *           addAllocation / removeAllocation / listCredentials / revealCredential
  *           addOption / setOptionActive / saveSettings / issuePortalToken / getPortalUrl
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.176.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Records.gs'] = '0.181.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 // ---------------------------------------------------------------------------
 // 入力の整え
@@ -1345,10 +1345,29 @@ function moveDevice(params) {
       if (!dev) throw appError_('notfound', 'その機器が見つかりません。');
       const to = findById_(SHEET_CUSTOMERS, '顧客ID', p.customerId);
       if (!to) throw appError_('invalid', '移す先の顧客が見つかりません。');
+      if (String(dev['顧客ID']) === String(to['顧客ID'])) throw appError_('invalid', '今と同じ顧客です。');
+      return moveDeviceCore_(dev, String(to['顧客ID']), me.name);
+    });
+    // v0.126.0：他の項目も変えていたら、同じ実行で続けて保存する（前は画面がもう1回サーバーを呼んでいて、待ちが2回分だった）
+    if (p.data && typeof p.data === 'object') {
+      const data = Object.assign({}, p.data, { '機器ID': String(p.deviceId), '顧客ID': String(p.customerId) });
+      fillOwnWarranty_(data, getSettings_());
+      const saved = saveEntity_('device', { token: p.token, data: data }, officeTrialLicense_);
+      res.record = saved.record;
+      if (saved.officeLicense) { res.officeLicense = saved.officeLicense; res.officeAllocation = saved.officeAllocation; }
+    }
+    res.warm = SHEET_DEVICES;
+    return res;
+  });
+}
+
+/**
+ * 機器を別の顧客へ移す中身（withLock_ の中で呼ぶ。v0.181.0：収集ツールの受信からも使うので分けた）。
+ * @param {Object} dev 機器の行（_row つき）  @param {string} toId 移す先の顧客ID  @param {string} actor 記録に残す名前
+ */
+function moveDeviceCore_(dev, toId, actor) {
       const deviceId = String(dev['機器ID']);
       const from = String(dev['顧客ID']);
-      const toId = String(to['顧客ID']);
-      if (from === toId) throw appError_('invalid', '今と同じ顧客です。');
       const now = nowStamp_();
       const moved = { activities: [], repairs: [], maintenances: [], credentials: [], allocations: 0 };
 
@@ -1422,22 +1441,10 @@ function moveDevice(params) {
         '対応' + moved.activities.length + '・修理' + moved.repairs.length + '・保守' + moved.maintenances.length + '・認証情報' + moved.credentials.length + '件を一緒に移した',
         moved.allocations ? 'ライセンスの割当' + moved.allocations + '件を外した' : '',
         moved.licenses.length ? 'Office 切り替えのライセンス' + moved.licenses.length + '件も一緒に移した' : ''].filter(function (x) { return x; }).join(' / ');
-      logAudit_('機器の顧客を移動', deviceId, toId, '顧客ID', from, summary, me.name);
-      if (from) logAudit_('機器の顧客を移動', deviceId, from, '顧客ID', from, summary, me.name);
+      logAudit_('機器の顧客を移動', deviceId, toId, '顧客ID', from, summary, actor);
+      if (from) logAudit_('機器の顧客を移動', deviceId, from, '顧客ID', from, summary, actor);
       // 書いた値から返事を作る（読み直さない。v0.126.0）
       return { record: toClient_('device', echoRow_(SHEET_DEVICES, dev, { '顧客ID': toId, '更新日時': now })), moved: moved, clearedRepairIds: clearedRepairs, clearedLoanIds: clearedLoans, allocIds: allocIds };
-    });
-    // v0.126.0：他の項目も変えていたら、同じ実行で続けて保存する（前は画面がもう1回サーバーを呼んでいて、待ちが2回分だった）
-    if (p.data && typeof p.data === 'object') {
-      const data = Object.assign({}, p.data, { '機器ID': String(p.deviceId), '顧客ID': String(p.customerId) });
-      fillOwnWarranty_(data, getSettings_());
-      const saved = saveEntity_('device', { token: p.token, data: data }, officeTrialLicense_);
-      res.record = saved.record;
-      if (saved.officeLicense) { res.officeLicense = saved.officeLicense; res.officeAllocation = saved.officeAllocation; }
-    }
-    res.warm = SHEET_DEVICES;
-    return res;
-  });
 }
 
 // ---------------------------------------------------------------------------

@@ -21,7 +21,7 @@
  * 公開関数：getAlerts / resolveAlert / unresolveAlert / sendAlertMailNow
  *           runDailyAlerts（時間のトリガー用）/ setupDailyTrigger / removeDailyTrigger（メニュー用）
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.180.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Alerts.gs'] = '0.181.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function settingInt_(settings, key, fallback, max) {
   const n = parseInt(settings[key], 10);
@@ -1162,7 +1162,10 @@ function calendarEvents_(settings, from, to) {
       const endShown = allDay ? new Date(e.getTime() - 1000) : e;
       // v0.115.0：納品かどうかは予定名（タイトル）だけで見る（説明に言葉が入っているだけの予定を、納品にしない）
       const hay = title;
+      let evId = '';
+      try { evId = String(ev.getId() || '').slice(0, 120); } catch (err) { /* IDが取れなくても続ける */ }
       return {
+        id: evId,
         title: title.slice(0, 120),
         desc: desc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200),
         place: String(ev.getLocation() || '').slice(0, 100),
@@ -1211,6 +1214,31 @@ function getCalendarWeek(params) {
     const events = all ? r.events : r.events.filter(function (e) { return e.delivery; });
     const shown = String(settings['カレンダーの表示名'] || '').trim() || r.name || '';
     return { configured: true, from: from, to: to, events: events, onlyDelivery: !all, truncated: r.truncated, calendarName: shown, missing: r.missing || [] };
+  });
+}
+
+/**
+ * 予定から対応記録の下書きを作る（v0.181.0）。期間（from〜to。14日まで）の予定を、全部返す（納品かどうかで絞らない）。
+ *   設定「対応の下書きのカレンダーID」があればそのカレンダー、無ければ「カレンダーID」を読む。読むだけで、予定は変えない。
+ * @param {{token:string, from:string, to:string}} params
+ */
+const CAL_DRAFT_MAX_DAYS = 14;
+function getCalendarDrafts(params) {
+  return api_(function () {
+    const p = params || {};
+    requireSession_(p.token);
+    const from = parseYmd_(p.from), to = parseYmd_(p.to);
+    if (!from || !to || to < from) throw appError_('invalid', '期間の日付が正しくありません。');
+    if ((calDate_(to) - calDate_(from)) / 86400000 > CAL_DRAFT_MAX_DAYS) throw appError_('invalid', '期間が長すぎます（' + CAL_DRAFT_MAX_DAYS + '日まで）。');
+    const settings = getSettings_();
+    const own = calIds_(settings['対応の下書きのカレンダーID']);
+    const use = own.length ? Object.assign({}, settings, { 'カレンダーID': own.join(',') }) : settings;
+    const r = calendarEvents_(use, from, to);
+    if (!r) return { configured: false, from: from, to: to, events: [] };
+    const events = r.events.map(function (e) {
+      return { id: e.id, title: e.title, desc: e.desc, place: e.place, allDay: e.allDay, date: e.date, endDate: e.endDate, start: e.start, end: e.end, cal: e.cal };
+    });
+    return { configured: true, from: from, to: to, events: events, truncated: r.truncated, missing: r.missing || [] };
   });
 }
 

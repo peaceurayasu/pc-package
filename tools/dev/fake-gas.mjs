@@ -158,6 +158,23 @@ export function makeDemoEnv() {
 }
 
 /** サンプルデータ入りの GAS を作る。ログインは admin / demo-pass-1234 */
+// 手元の確認用のカレンダー（v0.181.0）：今日・明日にいくつか予定がある。カレンダーIDは何でもよい
+function demoCalendar() {
+  const ev = (id, dayOff, sh, sm, eh, em, title, place, desc) => {
+    const base = new Date(); base.setHours(0, 0, 0, 0); base.setDate(base.getDate() + dayOff);
+    const s = new Date(base); s.setHours(sh, sm); const e = new Date(base); e.setHours(eh, em);
+    return { getId: () => id, getTitle: () => title, getDescription: () => desc, getLocation: () => place, isAllDayEvent: () => false, getStartTime: () => s, getEndTime: () => e };
+  };
+  const list = () => [
+    ev('ev1', 0, 10, 0, 11, 30, 'サンプル商事 訪問 PC入れ替え', '', '新しいPC2台の設定とデータ移行'),
+    ev('ev2', 0, 14, 0, 15, 0, 'リモート対応（プリンター）', '', ''),
+    ev('ev3', 1, 9, 30, 10, 30, '定期点検', '', '')
+  ];
+  return {
+    getCalendarById: (id) => (id ? { getName: () => 'デモの予定', getEvents: (a, b) => list().filter((x) => x.getStartTime() >= a && x.getStartTime() < b) } : null)
+  };
+}
+
 export function makeDemoGas() {
   const ss = new FakeSpreadsheet();
   const cache = fakeCache();
@@ -170,7 +187,7 @@ export function makeDemoGas() {
     MailApp: { sendEmail: noop, getRemainingDailyQuota: () => 100 },
     DriveApp: { getFileById: () => { throw new Error('demo: drive'); }, getFolderById: () => { throw new Error('demo: drive'); } },
     UrlFetchApp: { fetch: () => { throw new Error('demo: fetch'); }, fetchAll: () => [] },
-    CalendarApp: {}, HtmlService: {}, ContentService: {}, Logger: { log: noop },
+    CalendarApp: demoCalendar(), HtmlService: {}, ContentService: {}, Logger: { log: noop },
     Session: { getScriptTimeZone: () => 'Asia/Tokyo', getEffectiveUser: () => ({ getEmail: () => 'demo@example.invalid' }) }
   }));
   G.$global.staleFiles_ = () => [];   // 手元では、ファイルの差し替え漏れは調べない

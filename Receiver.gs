@@ -13,7 +13,7 @@
  *
  * 公開関数：doPost / issueReceiveToken / getReceiveInfo / getDeviceDiagnostics / listNetDevices / saveNetDevice / deleteNetDevice
  */
-var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.179.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
+var FILE_VERSIONS_ = (typeof FILE_VERSIONS_ !== 'undefined' && FILE_VERSIONS_) || {}; FILE_VERSIONS_['Receiver.gs'] = '0.181.0';   // このファイルの版（差し替え漏れの確かめ。v0.111.0）
 
 function jsonOutput_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -189,6 +189,32 @@ function receiveCore_(e) {
       device = preferLive(mine.filter(function (d) { return ids[String(d['機器ID'])]; }));
     }
 
+    // v0.181.0：顧客のトークンで届いて、その顧客に無い時は、仮受付（未割り当て）の機器も探す。
+    //   見つかれば、新しく作らずに、その機器を（対応・修理なども一緒に）この顧客へ移す（前は顧客側に二重に作っていた）
+    let movedFromPending = false;
+    if (!device && !tokenless) {
+      const pend = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return c['顧客名'] === PENDING_CUSTOMER_NAME; })[0];
+      const pendDevs = pend ? allDevices.filter(function (d) { return String(d['顧客ID']) === String(pend['顧客ID']) && d['状況'] !== '廃棄'; }) : [];
+      if (pendDevs.length) {
+        let hit = null;
+        if (!junk) {
+          const skey = serial.toLowerCase();
+          hit = pendDevs.filter(function (d) { return String(d['シリアル']).trim().toLowerCase() === skey; })[0] || null;
+        } else if (computerName) {
+          const cname = computerName.toLowerCase(), pids = {};
+          pendDevs.forEach(function (d) { pids[String(d['機器ID'])] = true; });
+          const g = readTable_(SHEET_DIAGNOSTICS, DIAG_LEAN_SKIP).rows.filter(function (r) { return pids[String(r['機器ID'])] && String(r['コンピューター名']).toLowerCase() === cname; })[0];
+          hit = g ? pendDevs.filter(function (d) { return String(d['機器ID']) === String(g['機器ID']); })[0] : null;
+        }
+        if (hit) {
+          moveDeviceCore_(hit, customerId, '収集ツール（仮受付から自動で移動）');
+          hit['顧客ID'] = customerId;
+          device = hit;
+          movedFromPending = true;
+        }
+      }
+    }
+
     if (device) customerId = String(device['顧客ID']);
     const now = nowStamp_();
     const maker = normalizeMaker_(diag['メーカー（取得値）'], options);
@@ -230,7 +256,8 @@ function receiveCore_(e) {
     else appendRecord_(SHEET_DIAGNOSTICS, diag);
     // 登録先の顧客名も返す（ツールがログに出す。どこに入ったかを、PC側で確かめられるように。v0.66.1）
     const owner = readTable_(SHEET_CUSTOMERS).rows.filter(function (c) { return String(c['顧客ID']) === customerId; })[0];
-    return { deviceId: deviceId, created: created, customerName: owner ? String(owner['顧客名']) : '' };
+    if (movedFromPending) queueChat_('pc_new', '🖥 仮受付のPCを、送ってきた顧客へ移しました：' + chatCustName_(customerId) + '｜' + [computerName, maker, model].filter(function (x) { return x; }).join(' ') + '（' + deviceId + '）');
+    return { deviceId: deviceId, created: created, customerName: owner ? String(owner['顧客名']) : '', movedFromPending: movedFromPending };
   });
 }
 

@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.178.0"; }
+:root { --file-version: "@file-version 0.181.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1585,4 +1585,29 @@ dl.keys dd { margin: 0; }
 .longbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .longbar > span { flex: 1; min-width: 200px; }
 .worktime { margin: 0 0 8px; }
+/* v0.181.0：予定から対応を作る */
+.caldays { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.caldays b { font-size: 15px; }
+.calrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.calrow .calt { flex: none; width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.calrow .calm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.calrow .btn { flex: none; }
+.calrow.done .calm b { color: var(--muted); }
+@media (max-width: 600px) { .calrow { flex-wrap: wrap; } .calrow .calt { width: auto; } .calrow .calm { flex-basis: 100%; order: 2; } .calrow .btn { order: 3; margin-left: auto; } }
+/* v0.181.0：シリアルで機器を探す */
+.snvideo { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; max-height: 46vh; margin: 0 auto 8px; }
+.snvideo video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.snframe { position: absolute; left: 10%; right: 10%; top: 32%; bottom: 32%; border: 2px solid rgba(255,255,255,.9); border-radius: 8px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); pointer-events: none; }
+.sninput { display: flex; gap: 8px; margin: 8px 0; }
+.sninput input { flex: 1; min-width: 0; text-transform: uppercase; }
+.snhit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); margin-bottom: 6px; cursor: pointer; font: inherit; }
+.snhit:hover { border-color: var(--brand); background: var(--brand-soft); }
+/* v0.181.0：提案リスト */
+.propbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.propbar .chipset { flex: 1 1 100%; }
+.propcust { margin-bottom: 14px; }
+.propcust h3 { margin: 0 0 6px; font-size: 15px; }
+.proprow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel); color: var(--ink); margin-bottom: 4px; cursor: pointer; font: inherit; }
+.proprow:hover { border-color: var(--brand); background: var(--brand-soft); }
+.proprow .pm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 </style>
