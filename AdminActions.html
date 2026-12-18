@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINACTIONS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINACTIONS = '@file-version 0.184.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 書類のスキャン（v0.18.0）
 //   カメラの映像から用紙の四隅を見つけ、止まったら自動で撮る（使える端末だけ。GAS の画面は Google の枠の中なので、
@@ -596,7 +596,7 @@ function calDraftOn() {
 /** 「予定から作る」のボタンを出すか（v0.182.0：カレンダーが未設定でも、管理者には出す。窓の中で設定の仕方を案内する） */
 function calDraftBtnOn() { return calDraftOn() || !!(S.D && S.D.me && S.D.me.isAdmin); }
 
-// @lazy-begin tools async:openSerialFind async:openProposals async:openCalDrafts async:calDraftShift async:calDraftMakeEl async:snGoNow async:snPickEl async:snAddEl async:propKindSet async:propOpenEl async:propCopyNow
+// @lazy-begin tools async:openRepFromActs async:repActPickEl async:openSerialFind async:openProposals async:openCalDrafts async:calDraftShift async:calDraftMakeEl async:snGoNow async:snPickEl async:snAddEl async:propKindSet async:propOpenEl async:propCopyNow
 // ---- シリアルで機器を探す（v0.181.0）：ラベルのバーコード・QR をカメラで読む（読めない端末は文字で） ----
 var SN_FORMATS = ['code_128', 'code_39', 'code_93', 'qr_code', 'data_matrix', 'itf', 'codabar', 'ean_13'];
 var snCam = { stream: null, last: '', lastAt: 0 };
@@ -846,6 +846,41 @@ function drawCalDrafts() {
   });
 }
 
+// ---- 対応から修理を受け付ける（v0.184.0）：最近の対応を選んで、その内容で修理の受付の窓を開く ----
+var repAct = { q: '', cust: '' };
+function repActListHtml() {
+  var since = calShiftDay(todayLocal(), -60), words = repAct.q.trim();
+  var list = (S.D.activities || []).filter(function (a) {
+    if (a._pending || String(a['受付日'] || '') < since || (repAct.cust && a['顧客ID'] !== repAct.cust)) return false;
+    return !words || textMatch(words, [a['タイトル'], a['内容'], a['現場名'], custWords(a['顧客ID']), devLabel(a['機器ID'])]);
+  }).sort(function (a, b) { return cmp(String(b['開始日時'] || b['受付日']), String(a['開始日時'] || a['受付日'])); }).slice(0, 40);
+  if (!list.length) return '<p class="empty">' + (words ? '当てはまる対応がありません。' : 'この60日の対応がありません。') + '</p>';
+  return list.map(function (a) {
+    var made = (S.D.repairs || []).filter(function (r) { return r['元の対応ID'] === a['対応ID'] && !r._pending; });
+    var title = String(a['タイトル'] || '').trim() || String(a['内容'] || '').split(/\n/)[0];
+    return '<button type="button" class="snhit" data-act="repActPick" data-id="' + esc(a['対応ID']) + '"><b>' + esc(title.slice(0, 60)) + '</b>' +
+      '<span class="minor">' + esc([String(a['受付日'] || '').slice(5).replace('-', '/'), custName(a['顧客ID']), a['機器ID'] ? devLabel(a['機器ID']) : '', a['ステータス'],
+        made.length ? '修理あり（' + made.map(function (r) { return r['修理ID']; }).join('・') + '）' : ''].filter(function (x) { return x; }).join('・')) + '</span></button>';
+  }).join('');
+}
+function openRepFromActs() {
+  repAct.q = ''; repAct.cust = S.view === 'customer' ? S.customerId || '' : '';
+  var need = S.all ? Promise.resolve() : ensureGroups(['act', 'rep']);
+  var wrap = openModal('<header><h2>🛠 対応から修理を受け付け</h2><button type="button" class="x" data-act="closeModal" aria-label="閉じる">×</button></header>' +
+    '<div class="body"><p class="note">' + (repAct.cust ? esc(custName(repAct.cust)) + ' の' : '') + '記録した対応を選ぶと、顧客・機器・件名・内容・元の対応が入った修理の受付の窓が開きます（この60日の対応）。</p>' +
+    '<input type="search" id="repActQ" placeholder="顧客名・タイトル・内容で探す" autocomplete="off" aria-label="対応を探す">' +
+    '<div id="repActList" class="repactlist"><p class="empty">読み込んでいます…</p></div></div>');
+  var q = wrap.querySelector('#repActQ');
+  var draw = function () { var l = $('repActList'); if (l) l.innerHTML = repActListHtml(); };
+  q.addEventListener('input', function () { repAct.q = q.value; draw(); });
+  Promise.resolve(need).then(draw, draw);
+}
+function repActPickEl(el) {
+  var a = findRecord('activity', el.dataset.id);
+  if (!a) return;
+  closeModal(el);
+  openForm('repair', null, repairPresetFromAct(a));
+}
 // 画面のボタンから呼ぶもの（この部品を読んでから動く）
 function calDraftShift(el) { calDraft.day = calShiftDay(calDraft.day, Number(el.dataset.d) || 0); drawCalDrafts(); }
 function calDraftMakeEl(el) {
@@ -1204,6 +1239,7 @@ var ACT = {
       item('activity', '対応を記録', '訪問・リモート・電話などの対応', true) +
       (calDraftBtnOn() ? '<button type="button" class="btn" data-act="calDrafts">📅 予定から対応を作る<span>Google カレンダーの予定から下書き</span></button>' : '') +
       item('repair', '修理を受け付け', '預かった機器と状況') +
+      '<button type="button" class="btn" data-act="repFromActs">🛠 対応から修理を受け付け<span>記録した対応の内容で受付</span></button>' +
       item('maintenance', '保守を記録', '定期保守・スポット保守の実施') +
       item('license', 'ライセンスを追加', '製品名・数量・有効期限') +
       item('device', '機器を追加', 'PCやプリンターを台帳に足す') +
@@ -2330,6 +2366,8 @@ var ACT = {
   },
   alertDone: function () { S.q['alert.done'] = q('alert.done') === '1' ? '' : '1'; render(); },
   // v0.180.0：押したらすぐ画面で「対応済み」にして、保存は裏で待つ（前は、サーバーの返事まで数秒待たせていた）。だめなら元に戻す
+  repFromActs: function (el) { if (el && el.closest && el.closest('.overlay')) closeModal(el); openRepFromActs(); },
+  repActPick: function (el) { repActPickEl(el); },
   serialFind: function () { openSerialFind(); },
   snGo: function () { snGoNow(); },
   snPick: function (el) { snPickEl(el); },

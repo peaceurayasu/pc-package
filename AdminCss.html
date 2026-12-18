@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.183.0"; }
+:root { --file-version: "@file-version 0.184.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1618,4 +1618,7 @@ dl.keys dd { margin: 0; }
 .hbtn.calside .hico { font-size: 24px; line-height: 1; }
 .hbtn.calside b { font-size: 14px; }
 @media (max-width: 600px) { .hgrid .hpair { grid-column: 1 / -1; } .hbtn.calside { width: 84px; min-height: 0; } }
+/* v0.184.0：対応から修理を受け付け */
+#repActQ { width: 100%; margin-bottom: 8px; }
+.repactlist { max-height: 56vh; overflow: auto; }
 </style>

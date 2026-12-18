@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.183.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.184.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -818,7 +818,7 @@ function homePcHtml() {
     '<section class="panel hstep"><h2><span class="hnum">2</span><span class="grow">記録するもの ' + forWhom + '</span></h2><div class="hpad">' +
       '<div class="hgrid2">' + HOME_PC_MAIN.map(function (b) {
         var btn = '<button type="button" class="hbtn big" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><span class="htxt"><b>' + b[2] + '</b><span>' + b[3] + '</span></span></button>';
-        return b[0] === 'activity' ? calPairHtml(btn) : btn;
+        return homePairHtml(b[0], btn);
       }).join('') + '</div>' +
       '<div class="hgrid4">' + HOME_PC_SUB.map(function (b) {
         return '<button type="button" class="hbtn small" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><b>' + b[2] + '</b></button>';
@@ -829,10 +829,14 @@ function homePcHtml() {
       '<div id="homeHits">' + homeHitsHtml() + '</div></div></section>' +
     '<div id="homeRecent">' + homeRecentHtml() + '</div>';
 }
-/** v0.183.0：「対応を記録」の右隣に「📅 予定から」を並べる（カレンダーが使える時・管理者の時） */
-function calPairHtml(btn) {
-  if (!calDraftBtnOn()) return btn;
-  return '<div class="hpair">' + btn + '<button type="button" class="hbtn calside" data-act="calDrafts" title="Google カレンダーの予定から、対応の下書きを作る"><span class="hico" aria-hidden="true">📅</span><b>予定から</b></button></div>';
+/** v0.183.0：「対応を記録」の右隣に「📅 予定から」、v0.184.0：「修理を受け付け」の右隣に「🛠 対応から」を並べる */
+function sidePairHtml(btn, act, ico, label, title) {
+  return '<div class="hpair">' + btn + '<button type="button" class="hbtn calside" data-act="' + act + '" title="' + esc(title) + '"><span class="hico" aria-hidden="true">' + ico + '</span><b>' + esc(label) + '</b></button></div>';
+}
+function homePairHtml(key, btn) {
+  if (key === 'activity' && calDraftBtnOn()) return sidePairHtml(btn, 'calDrafts', '📅', '予定から', 'Google カレンダーの予定から、対応の下書きを作る');
+  if (key === 'repair') return sidePairHtml(btn, 'repFromActs', '🛠', '対応から', '記録した対応を選んで、その内容で修理を受け付ける');
+  return btn;
 }
 VIEWS.home = function () {
   if (!isPhone()) return homePcHtml();
@@ -840,7 +844,7 @@ VIEWS.home = function () {
     '<button type="button" class="hbtn primary mmstart" id="mmStart" data-act="mmStart"><b>保守を始める</b><span>収集ツールの情報を、PCごとに確かめて記録</span></button>' +
     '<div class="hgrid" id="homeBtns">' + HOME_BTNS.map(function (b) {
       var btn = '<button type="button" class="hbtn' + (b[3] ? ' primary' : '') + '" data-act="quickNew" data-key="' + b[0] + '"><b>' + b[1] + '</b><span>' + b[2] + '</span></button>';
-      return b[0] === 'activity' ? calPairHtml(btn) : btn;
+      return homePairHtml(b[0], btn);
     }).join('') + '</div>' +
     '<button type="button" class="btn hmaker" data-act="nav" data-view="makers">📞 メーカー窓口<span class="sub">サポートの電話・受付時間</span><span class="grow"></span>›</button>' +      // v0.142.0
     '<section class="panel" id="homeFind"><h2>探して直す</h2><div class="hpad">' +
