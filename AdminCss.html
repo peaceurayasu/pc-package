@@ -1,5 +1,5 @@
 <style>
-:root { --file-version: "@file-version 0.182.0"; }
+:root { --file-version: "@file-version 0.183.0"; }
 /* 配置の考え方：上に固定の帯（名前・画面の切り替え・利用者）、その下は1本の列。一覧は表、編集は重ねた窓。 */
 :root {
   --bg: #f3f5f8; --panel: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #dde3ea; --line-soft: #edf0f4;
@@ -1611,4 +1611,11 @@ dl.keys dd { margin: 0; }
 .proprow:hover { border-color: var(--brand); background: var(--brand-soft); }
 .proprow .pm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .calrow + .note, #calDraftBody .note.warn { color: var(--warn); }
+/* v0.183.0：ホームの「対応を記録」と「📅 予定から」の2つ組 */
+.hpair { display: flex; gap: 8px; min-width: 0; }
+.hpair > .hbtn:first-child { flex: 1; min-width: 0; }
+.hbtn.calside { flex: none; width: 104px; align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 10px 6px; }
+.hbtn.calside .hico { font-size: 24px; line-height: 1; }
+.hbtn.calside b { font-size: 14px; }
+@media (max-width: 600px) { .hgrid .hpair { grid-column: 1 / -1; } .hbtn.calside { width: 84px; min-height: 0; } }
 </style>

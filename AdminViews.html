@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.182.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.183.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -817,26 +817,31 @@ function homePcHtml() {
     '<section class="panel hstep"><h2><span class="hnum">1</span><span class="grow">顧客を選ぶ <span class="sub">（先に選ぶと、入力の窓に入ります）</span></span></h2><div class="hpad">' + custBox + '</div></section>' +
     '<section class="panel hstep"><h2><span class="hnum">2</span><span class="grow">記録するもの ' + forWhom + '</span></h2><div class="hpad">' +
       '<div class="hgrid2">' + HOME_PC_MAIN.map(function (b) {
-        return '<button type="button" class="hbtn big" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><span class="htxt"><b>' + b[2] + '</b><span>' + b[3] + '</span></span></button>';
+        var btn = '<button type="button" class="hbtn big" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><span class="htxt"><b>' + b[2] + '</b><span>' + b[3] + '</span></span></button>';
+        return b[0] === 'activity' ? calPairHtml(btn) : btn;
       }).join('') + '</div>' +
       '<div class="hgrid4">' + HOME_PC_SUB.map(function (b) {
         return '<button type="button" class="hbtn small" data-act="quickNew" data-key="' + b[0] + '"><span class="hico" aria-hidden="true">' + b[1] + '</span><b>' + b[2] + '</b></button>';
       }).join('') + '</div></div></section>' +
-    (calDraftBtnOn() ? '<button type="button" class="btn hmaker" data-act="calDrafts">📅 予定から対応を作る<span class="sub">Google カレンダーの予定から下書き</span><span class="grow"></span>›</button>' : '') +      // v0.182.0
     '<button type="button" class="btn hmaker" data-act="nav" data-view="makers">📞 メーカー窓口<span class="sub">サポートの電話・受付時間</span><span class="grow"></span>›</button>' +      // v0.142.0
     '<section class="panel" id="homeFind"><h2>探して直す</h2><div class="hpad">' +
       '<input type="search" id="homeQ" data-homeq="1" autocomplete="off" placeholder="機器・ライセンスを探す（利用者・シリアル・顧客名）" value="' + esc(S.homeQ || '') + '">' +
       '<div id="homeHits">' + homeHitsHtml() + '</div></div></section>' +
     '<div id="homeRecent">' + homeRecentHtml() + '</div>';
 }
+/** v0.183.0：「対応を記録」の右隣に「📅 予定から」を並べる（カレンダーが使える時・管理者の時） */
+function calPairHtml(btn) {
+  if (!calDraftBtnOn()) return btn;
+  return '<div class="hpair">' + btn + '<button type="button" class="hbtn calside" data-act="calDrafts" title="Google カレンダーの予定から、対応の下書きを作る"><span class="hico" aria-hidden="true">📅</span><b>予定から</b></button></div>';
+}
 VIEWS.home = function () {
   if (!isPhone()) return homePcHtml();
   return '<div class="head"><h1>入力</h1><span class="sub">' + esc(S.D.me.name) + '</span></div>' +
     '<button type="button" class="hbtn primary mmstart" id="mmStart" data-act="mmStart"><b>保守を始める</b><span>収集ツールの情報を、PCごとに確かめて記録</span></button>' +
     '<div class="hgrid" id="homeBtns">' + HOME_BTNS.map(function (b) {
-      return '<button type="button" class="hbtn' + (b[3] ? ' primary' : '') + '" data-act="quickNew" data-key="' + b[0] + '"><b>' + b[1] + '</b><span>' + b[2] + '</span></button>';
+      var btn = '<button type="button" class="hbtn' + (b[3] ? ' primary' : '') + '" data-act="quickNew" data-key="' + b[0] + '"><b>' + b[1] + '</b><span>' + b[2] + '</span></button>';
+      return b[0] === 'activity' ? calPairHtml(btn) : btn;
     }).join('') + '</div>' +
-    (calDraftBtnOn() ? '<button type="button" class="btn hmaker" data-act="calDrafts">📅 予定から対応を作る<span class="sub">Google カレンダーの予定から下書き</span><span class="grow"></span>›</button>' : '') +      // v0.182.0
     '<button type="button" class="btn hmaker" data-act="nav" data-view="makers">📞 メーカー窓口<span class="sub">サポートの電話・受付時間</span><span class="grow"></span>›</button>' +      // v0.142.0
     '<section class="panel" id="homeFind"><h2>探して直す</h2><div class="hpad">' +
       '<input type="search" id="homeQ" data-homeq="1" autocomplete="off" placeholder="機器・ライセンスを探す（利用者・シリアル・顧客名）" value="' + esc(S.homeQ || '') + '">' +
