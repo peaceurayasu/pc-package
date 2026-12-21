@@ -762,3 +762,18 @@ test('収集ツール：仮受付のPCが顧客のトークンで届いたら、
   assert.equal(send('PENDTEST01').movedFromPending, false);
   assert.equal(send('OTHER0001').created, true);
 });
+
+test('収集ツール：ライセンス情報を機器診断の「ライセンス」に入れ、一覧の軽い読み込みでは読まない（v0.186.0）', async () => {
+  const { makeDemoGas } = await import('../tools/dev/fake-gas.mjs');
+  const D = makeDemoGas();
+  const real = D.readTable_(D.SHEET_CUSTOMERS).rows.filter((c) => c['顧客名'] !== D.PENDING_CUSTOMER_NAME && c['状態'] === '有効')[0];
+  const tok = 'c'.repeat(64);
+  D.updateRecord_(D.SHEET_CUSTOMERS, real._row, { '受信トークン': tok });
+  const lic = '【Windows】Microsoft Windows 11 Pro\n　認証：認証済み　種類：メーカーの BIOS のキー　キーの末尾：3V66T\n【Office】Office Home & Business 2021（永続版）';
+  const r = D.receiveCore_({ postData: { contents: JSON.stringify({ token: tok, serial: 'LICTEST01', data: { 'コンピューター名': 'PC-L', 'ライセンス': lic } }) } });
+  const g = D.findById_(D.SHEET_DIAGNOSTICS, '機器ID', r.deviceId);
+  assert.equal(g['ライセンス'], lic);
+  assert.ok(D.DIAG_LEAN_SKIP.indexOf('ライセンス') !== -1);
+  const lean = D.readTable_(D.SHEET_DIAGNOSTICS, D.DIAG_LEAN_SKIP).rows.filter((x) => x['機器ID'] === r.deviceId)[0];
+  assert.equal(lean['ライセンス'], undefined);
+});
