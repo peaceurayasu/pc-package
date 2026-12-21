@@ -1,6 +1,6 @@
 <script>
 'use strict';
-var FILE_VERSION_ADMINVIEWS = '@file-version 0.184.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINVIEWS = '@file-version 0.187.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 画面の切り替え
 // ===========================================================================
@@ -16,6 +16,53 @@ var NAV_MORE = ['notices', 'makers', 'settings'];
  * 一覧の行に出す「完了」ボタン（v0.134.0）。完了していない対応・修理だけ。押すと、開かずに完了にする（完了日時・完了日も入る）。
  * tag：表の中は button、スマホのカード（カード自体がボタン）の中は span にする
  */
+/** アラートに関わる機器（ライセンスは、割り当てている機器。いくつもあれば全部） */
+function alertDevicesOf(a) {
+  if (!a || !S.D) return [];
+  if (a.targetType === 'device') return IDX.dev[a.targetId] ? [IDX.dev[a.targetId]] : [];
+  // v0.187.0：ライセンスの期限は、割り当てている PC の利用者を出す
+  if (a.targetType === 'license') return (IDX.alloc[a.targetId] || []).map(function (x) { return IDX.dev[x['機器ID']]; }).filter(function (d) { return d; });
+  var rec = a.targetType === 'repair' || a.targetType === 'activity' ? findRecord(a.targetType, a.targetId) : null;
+  return rec && rec['機器ID'] && IDX.dev[rec['機器ID']] ? [IDX.dev[rec['機器ID']]] : [];
+}
+function alertDeviceOf(a) { return alertDevicesOf(a)[0] || null; }
+/**
+ * v0.187.0：要対応の、どの機器（利用者）のことか。機器・修理・対応のアラートで、その機器の利用者とコンピューター名を出す。
+ *   利用者が入っていない機器は「利用者なし」と出す（収集ツールで入った PC は、利用者が空のことが多い）
+ */
+function alertWhoHtml(a) {
+  var list = alertDevicesOf(a), d = list[0];
+  if (!d) return '';
+  var comp = (IDX.diag[d['機器ID']] || {})['コンピューター名'] || '';
+  return '<span class="awho" title="' + (a.targetType === 'license' ? 'このライセンスを割り当てている PC' : 'この機器の利用者') + '">👤 ' + (d['利用者'] ? esc(d['利用者']) : '<span class="sub">利用者なし</span>') + (comp ? '<span class="sub">（' + esc(comp) + '）</span>' : '') +
+    (list.length > 1 ? '<span class="sub"> ほか' + (list.length - 1) + '台</span>' : '') + '</span>';
+}
+function officeTrialLicenseOf(d) { return (IDX.officeLic && IDX.officeLic[d['機器ID']]) || null; }
+/** 期限の日付から、印の色（間がある：なし・近い：soon・過ぎた：late）と「〜2/28」 */
+function officeDueParts(due) {
+  var days = due ? daysUntil(due) : null;
+  return { days: days, tone: days === null ? '' : days < 0 ? ' late' : days <= (S.D.licenseWarnDays || 30) ? ' soon' : '', md: due ? Number(due.slice(5, 7)) + '/' + Number(due.slice(8, 10)) : '' };
+}
+/** v0.187.0：顧客のカード・表・検索の一覧に出す印（Office お試し中の台数と、いちばん近い期限） */
+function officeCustTagHtml(cid) {
+  var o = IDX.office && IDX.office[cid];
+  if (!o || !o.n) return '';
+  var p = officeDueParts(o.due);
+  return ' <span class="pill officetag' + p.tone + '" title="Office お試し中のPC ' + o.n + '台' + (o.due ? '。いちばん近い切り替えの期限 ' + o.due : '') + '">💼 Officeお試し' + (o.n > 1 ? ' ' + o.n + '台' : '') + (p.md ? ' 〜' + p.md : '') + '</span>';
+}
+/**
+ * v0.187.0：「Office 付き（3か月お試し後に永続版へ）」の機器に付ける印。切り替えの期限が近い・過ぎたら色を変える。
+ *   切り替えが済んだ（自動で作ったライセンスを「不使用」にした）ら出さない
+ */
+function officeTagHtml(d) {
+  if (!d || d['Officeお試し'] !== 'はい') return '';
+  var lic = officeTrialLicenseOf(d);
+  if (lic && lic['不使用'] === 'はい') return '';
+  var due = lic ? String(lic['有効期限'] || '') : '';
+  var dp = officeDueParts(due), days = dp.days, tone = dp.tone, md = dp.md;
+  var tip = 'Office お試し中（Microsoft 365 を3か月使ってから永続版へ切り替え）' + (due ? '。切り替えの期限 ' + due + (days !== null && days < 0 ? '（過ぎています）' : days !== null ? '（あと' + days + '日）' : '') : '');
+  return ' <span class="pill officetag' + tone + '" title="' + esc(tip) + '">💼 Officeお試し' + (md ? ' 〜' + md : '') + '</span>';
+}
 /** v0.140.0：未完了で、最後の更新から「放置の目安の日数」以上たったもの。日数を返す（目立たせないものは 0） */
 function staleDaysOf(key, r) {
   var limit = S.D.staleDays === undefined ? 3 : Number(S.D.staleDays) || 0;
@@ -428,7 +475,7 @@ function alertsHtml(customerId) {
   var cols = [
     { label: '種類', cls: 'nowrap', html: function (a) { return pill(a.label, a.resolved ? '' : a.level); } },
     { label: '内容', cls: 'title', html: function (a) {
-      return (customerId ? '' : '<span class="acust">' + esc(custName(a.customerId)) + '</span>') + esc(a.title) + '<span class="minor">' + esc(a.detail) + (a.resolved ? '　対応済み（' + esc(a.resolvedBy) + ' ' + esc(String(a.resolvedAt).slice(0, 10)) + '）' : '') + '</span>';
+      return (customerId ? '' : '<span class="acust">' + esc(custName(a.customerId)) + '</span>') + alertWhoHtml(a) + esc(a.title) + '<span class="minor">' + esc(a.detail) + (a.resolved ? '　対応済み（' + esc(a.resolvedBy) + ' ' + esc(String(a.resolvedAt).slice(0, 10)) + '）' : '') + '</span>';
     } },
     { label: '', cls: 'nowrap', html: function (a) {
       return a.resolved ? '<button type="button" class="btn small" data-act="unresolveAlert" data-key="' + esc(a.key) + '">戻す</button>'
@@ -567,7 +614,7 @@ function activeOptions(category, current) {
 // 列の定義（一覧と、顧客の詳細の両方で使う）
 var COL = {
   devCustomer: { label: '顧客', html: function (d) { return esc(custName(d['顧客ID'])); }, key: function (d) { return custName(d['顧客ID']); }, cls: 'cname' },
-  devKind: { label: '種類', html: function (d) { return esc(d['種類']); }, key: function (d) { return d['種類']; }, cls: 'nowrap' },
+  devKind: { label: '種類', html: function (d) { return esc(d['種類']) + officeTagHtml(d); }, key: function (d) { return d['種類']; }, cls: 'nowrap' },
   devUser: { label: '利用者', html: function (d) { return esc(d['利用者']) + photoMark('device', d['機器ID']) + (d['部署'] ? '<span class="minor">' + esc(d['部署']) + '</span>' : ''); }, key: function (d) { return d['ふりがな'] || d['利用者']; }, cls: 'title strong' },
   devModel: { label: 'メーカー・機種', html: function (d) { return esc(d['機種名']) + (d['メーカー'] ? '<span class="minor">' + esc(d['メーカー']) + '</span>' : ''); }, key: function (d) { return d['メーカー'] + d['機種名']; }, cls: 'title' },
   devSerial: { label: 'シリアル', html: function (d) { var g = IDX.diag[d['機器ID']]; return esc(d['シリアル']) + (g && g['コンピューター名'] ? '<span class="minor">' + esc(g['コンピューター名']) + '</span>' : ''); }, key: function (d) { return d['シリアル']; }, ml: 'S/N' },
@@ -753,10 +800,10 @@ function foundHtml() {
   if (!text) return '';
   var rows = S.D.devices.filter(function (d) {
     var g = IDX.diag[d['機器ID']] || {};
-    return textMatch(text, [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
+    return textMatch(text, [officeTagHtml(d) ? 'Officeお試し office オフィス' : '', d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
   return '<section class="panel" id="foundPanel"><h2><span class="grow">機器の検索結果 ' + rows.length + '台</span><button type="button" class="btn small" data-act="clearFind">閉じる</button></h2>' +
-    tableHtml('found', [COL.devCustomer, COL.devUser, COL.devModel, COL.devSerial, COL.devPlace, COL.devState], rows.slice(0, 50),
+    tableHtml('found', [COL.devCustomer, COL.devUser, COL.devModel, COL.devKind, COL.devSerial, COL.devPlace, COL.devState], rows.slice(0, 50),
       { act: 'editRecord:device', id: function (d) { return d['機器ID']; }, empty: '当てはまる機器がありません。' }) +
     (rows.length > 50 ? '<p class="more">' + rows.length + '台のうち、先頭の50台を出しています。言葉を足して絞り込んでください。</p>' : '') + '</section>';
 }
@@ -858,12 +905,12 @@ function homeHitsHtml() {
   if (!text) return '<p class="note">機器は、利用者・ふりがな・機種名・シリアル・設置場所・顧客名で探せます。押すと、その機器の編集が開きます。</p>';
   var devs = S.D.devices.filter(function (d) {
     var g = IDX.diag[d['機器ID']] || {};
-    return !d._pending && textMatch(text, [d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
+    return !d._pending && textMatch(text, [officeTagHtml(d) ? 'Officeお試し office オフィス' : '', d['利用者'], d['ふりがな'], d['機種名'], d['メーカー'], d['シリアル'], d['設置場所'], d['部署'], g['コンピューター名'], custWords(d['顧客ID']), d['機器ID']]);
   });
   var html = '<div class="hits" id="homeDevHits"><div class="cap">機器 ' + devs.length + '台' + (devs.length > 20 ? '（先頭の20台。言葉を足すと絞れます）' : '') + '</div>' +
     devs.slice(0, 20).map(function (d) {
       return '<button type="button" data-act="editRecord:device" data-id="' + esc(d['機器ID']) + '"><b>' + esc([d['利用者'], d['機種名']].filter(function (x) { return x; }).join(' / ') || d['機器ID']) + '</b>' +
-        '<span>' + esc([custName(d['顧客ID']), d['種類'], d['設置場所'], d['シリアル'], d['状況'] !== '使用中' ? d['状況'] : ''].filter(function (x) { return x; }).join('・')) + '</span></button>';
+        '<span>' + esc([custName(d['顧客ID']), d['種類'], d['設置場所'], d['シリアル'], d['状況'] !== '使用中' ? d['状況'] : ''].filter(function (x) { return x; }).join('・')) + officeTagHtml(d) + '</span></button>';
     }).join('') + '</div>';
   if (!S.have.lic) {
     html += '<p class="note" id="homeLicWait">' + (S.restFailed ? 'ライセンスを読み込めませんでした。<button type="button" class="btn small" data-act="retryRest">もう一度読み込む</button>' : 'ライセンスを読み込んでいます…') + '</p>';

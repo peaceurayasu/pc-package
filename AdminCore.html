@@ -2,7 +2,7 @@
 'use strict';
 // v0.168.0：ページ（HTML・CSS）が届いて、この画面の JS が動き始めるまでの時間。一番下の「読み込み：」の行に出す（Google の外枠の分は入らない）
 var PAGE_MS = (window.performance && performance.now) ? Math.round(performance.now()) : 0;
-var FILE_VERSION_ADMINCORE = '@file-version 0.185.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
+var FILE_VERSION_ADMINCORE = '@file-version 0.187.0';   // このファイルの版（差し替え漏れの確かめ。GAS はコメントを消すので、文字で持つ。v0.111.1）
 // ===========================================================================
 // 状態
 // ===========================================================================
@@ -290,14 +290,28 @@ function maintDoneMap(month, regularOnly) {
 }
 function reindex() {
   var D = S.D;
-  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, pcCount: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
+  IDX = { cust: {}, dev: {}, lic: {}, devCount: {}, pcCount: {}, officeLic: {}, office: {}, openAct: {}, alloc: {}, diag: {}, alertCount: {}, rental: {}, openLoan: {}, lastMaint: {}, project: {} };
   D.customers.forEach(function (c) { IDX.cust[c['顧客ID']] = c; });
   D.devices.forEach(function (d) {
     IDX.dev[d['機器ID']] = d;
     if (d['状況'] !== '廃棄') IDX.devCount[d['顧客ID']] = (IDX.devCount[d['顧客ID']] || 0) + 1;
     if (!d._pending && isManagedPc(d)) IDX.pcCount[d['顧客ID']] = (IDX.pcCount[d['顧客ID']] || 0) + 1;
   });
-  D.licenses.forEach(function (l) { IDX.lic[l['ライセンスID']] = l; });
+  D.licenses.forEach(function (l) {
+    IDX.lic[l['ライセンスID']] = l;
+    var om = /\[Office切替:([^\]]+)\]/.exec(String(l['備考'] || ''));      // v0.187.0：Office 切り替えのライセンス（機器ID → ライセンス）
+    if (om) IDX.officeLic[om[1]] = l;
+  });
+  // v0.187.0：顧客ごとの「Office お試し中」の台数と、いちばん近い切り替えの期限
+  D.devices.forEach(function (d) {
+    if (d['Officeお試し'] !== 'はい' || d['状況'] === '廃棄' || d._pending) return;
+    var ol = IDX.officeLic[d['機器ID']];
+    if (ol && ol['不使用'] === 'はい') return;
+    var o = IDX.office[d['顧客ID']] = IDX.office[d['顧客ID']] || { n: 0, due: '' };
+    o.n++;
+    var due = ol ? String(ol['有効期限'] || '') : '';
+    if (due && (!o.due || due < o.due)) o.due = due;
+  });
   D.activities.forEach(function (a) { if (isOpenActivity(a)) IDX.openAct[a['顧客ID']] = (IDX.openAct[a['顧客ID']] || 0) + 1; });
   D.allocations.forEach(function (a) { (IDX.alloc[a['ライセンスID']] = IDX.alloc[a['ライセンスID']] || []).push(a); });
   (D.diagnostics || []).forEach(function (g) { IDX.diag[g['機器ID']] = g; });
@@ -1024,7 +1038,8 @@ function viewNeed(view, sub) {
 /** あれば出る・なくても画面は出せるグループ（届いたら描き直す） */
 function viewSoft(view, sub) {
   // v0.138.0：スマホの「全ての機器」も、収集ツールの受信日時を読む（読まないと、並びが「機器を直した日時」だけになり、PCと違っていた）
-  if (view === 'customers') return isPhone() ? (pcByCust() ? [] : ['alert', 'diag']) : ['diag'];
+  // v0.187.0：PC の要対応アラートで、ライセンスの期限に割り当てている PC の利用者を出すため、ライセンス（割当）も読む
+  if (view === 'customers') return isPhone() ? (pcByCust() ? [] : ['alert', 'diag']) : ['diag', 'lic'];
   if (view === 'customer') return ['alert', 'diag', 'act', 'rep', 'lic', 'mnt', 'misc'];     // タブの件数・最後の保守などに使う（機器の一覧は、待たずに先に出す）
   if (view === 'devices') return ['diag'];
   return [];
